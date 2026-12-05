@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Wyniki eksperymentów i zapisane modele
+results/
+checkpoints/
+*.pt
+
+# Dane pobierane automatycznie (np. MNIST)
+data/
+
+# Edytory i system
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Pliki środowiskowe
+.env
