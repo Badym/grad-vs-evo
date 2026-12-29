@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 from src.eksperyment import opis_uruchomienia, podsumuj, uruchom
-from src.wykresy import wykres_bledu
+from src.wykresy import mapa_podzialu, wykres_bledu, wykres_trafnosci
 
 GLOWNY = Path(__file__).parent
 
@@ -22,18 +22,22 @@ def main():
     config = yaml.safe_load((folder / "config.yaml").read_text(encoding="utf-8"))
 
     print(f"Porównanie: {config['tytul']}")
-    wyniki = uruchom(config)
-    tabela = podsumuj(wyniki)
+    wyniki, wagi_do_mapy = uruchom(config)
+    tabela = podsumuj(wyniki, config.get("prog", 1.0))
 
     surowe = GLOWNY / "results" / nazwa
     surowe.mkdir(parents=True, exist_ok=True)
     wyniki.to_csv(surowe / "przebieg.csv", index=False)
     (surowe / "opis.json").write_text(opis_uruchomienia(config), encoding="utf-8")
     tabela.to_csv(folder / "podsumowanie.csv", index=False)
-    wykres_bledu(wyniki, tabela, config["tytul"], folder / "wykres.png")
+    wykres_bledu(wyniki, tabela, config["tytul"], folder / "blad.png")
+    if not wyniki["trafnosc"].equals(wyniki["trafnosc_ucz"]):  # są osobne dane testowe
+        wykres_trafnosci(wyniki, config["tytul"], folder / "trafnosc.png")
+    if wagi_do_mapy:
+        mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
 
     print(tabela.to_string(index=False))
-    print(f"Wykres: {folder / 'wykres.png'}")
+    print(f"Wykresy: {folder}")
 
 
 if __name__ == "__main__":

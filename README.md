@@ -14,7 +14,8 @@ Porównuje dwa sposoby uczenia sieci neuronowych:
 | Nr | Zadanie | Co sprawdza | Status |
 |----|---------|-------------|--------|
 | E1 | [XOR](porownania/e1_xor/README.md) | czy metody działają | **gotowe** |
-| E1 | dwa księżyce, parzystość N bitów | czy metody działają | planowane |
+| E1 | [Dwa księżyce](porownania/e1_ksiezyce/README.md) | jak sieć dzieli punkty | **gotowe** |
+| E1 | parzystość N bitów | czy metody działają | planowane |
 | E2 | Iris, Wine, Breast Cancer | jakość i czas na małych sieciach | planowane |
 | E3 | skalowalność | kiedy ewolucja przestaje dawać radę | planowane |
 | E4 | MNIST lub Fashion-MNIST | granice możliwości neuroewolucji | planowane |
@@ -29,7 +30,7 @@ Każde porównanie ma własny folder w `porownania/` z ustawieniami, wykresem i 
 
 ## Status
 
-Działa pierwsze porównanie (XOR). Zakres kolejnych do ustalenia z promotorem.
+Działają dwa pierwsze porównania (XOR, dwa księżyce). Zakres kolejnych do ustalenia z promotorem.
 
 ## Uruchomienie
 
@@ -37,6 +38,6 @@ Potrzebne jest [uv](https://docs.astral.sh/uv/), które samo pobierze Pythona 3.
 
 ```
 uv sync                        # instalacja
-uv run python run.py e1_xor    # jedno porównanie
+uv run python run.py e1_xor    # jedno porównanie (nazwa folderu z porownania/)
 uv run pytest                  # testy
 ```

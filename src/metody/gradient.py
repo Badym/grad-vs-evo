@@ -10,7 +10,7 @@ def ucz_adamem(siec, zadanie, budzet, generator, krok_uczenia=0.01):
     for ewaluacje in range(1, budzet + 1):
         wyjscia = siec.policz(wagi, zadanie.x)  # przejście w przód
         blad = zadanie.blad(wyjscia)[0]
-        yield ewaluacje, blad.detach(), wyjscia.detach()
+        yield ewaluacje, blad.detach(), wagi.detach().clone()
 
         adam.zero_grad()
         blad.backward()  # propagacja wsteczna: w którą stronę zmienić każdą wagę

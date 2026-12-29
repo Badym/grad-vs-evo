@@ -1,7 +1,7 @@
 """Lista metod. Nowa metoda: nowy plik i jedna linia tutaj.
 
 Każda metoda to funkcja (siec, zadanie, budzet, generator, **ustawienia), która
-co krok zwraca (yield): zużyte ewaluacje, błąd i wyjścia aktualnie najlepszej sieci.
+co krok zwraca (yield): zużyte ewaluacje, błąd i wagi aktualnie najlepszej sieci.
 Jedna ewaluacja = jedno przejście jednej sieci w przód przez dane uczące.
 """
 

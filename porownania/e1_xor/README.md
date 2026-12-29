@@ -19,17 +19,17 @@ Jedna ewaluacja to jedno przejście jednej sieci w przód przez wszystkie przyk�
 
 ## Wynik
 
-![Błąd względem liczby ewaluacji](wykres.png)
+![Błąd względem liczby ewaluacji](blad.png)
 
 | | Gradient (Adam) | Ewolucja (GA) |
 |---|---|---|
 | Rozwiązane powtórzenia | 20/20 | 20/20 |
-| Ewaluacje do rozwiązania (mediana) | do 50 | 925 |
+| Ewaluacje do rozwiązania (mediana) | do 50 | 725 |
 | Ewaluacje do rozwiązania (najgorszy przypadek) | 1950 | 1600 |
 | Błąd po całym budżecie (mediana) | 0,00017 | 0,00000006 |
-| Czas całego budżetu (mediana) | ok. 1,1 s | ok. 0,02 s |
+| Czas całego budżetu (mediana) | ok. 1,0 s | ok. 0,01 s |
 
-Wynik jest zapisywany co 50 ewaluacji, więc „do 50” oznacza pierwszy zapis.
+Wynik jest zapisywany co 50 ewaluacji, więc „do 50” oznacza pierwszy zapis. Moment rozwiązania to pierwszy zapis ze wszystkimi odpowiedziami poprawnymi.
 
 ## Wniosek
 

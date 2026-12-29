@@ -29,7 +29,9 @@ grad-vs-evo/
 │   │   ├── config.yaml   ustawienia
 │   │   ├── README.md     pytanie, wykres, wniosek
 │   │   ├── podsumowanie.csv
-│   │   └── wykres.png
+│   │   ├── blad.png      błąd w trakcie uczenia
+│   │   ├── trafnosc.png  trafność na danych testowych
+│   │   └── mapa.png      podział punktów (tylko zadania na płaszczyźnie)
 │   ├── e1_ksiezyce/
 │   ├── e2_iris/
 │   └── ...
@@ -97,7 +99,7 @@ Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tyl
 
 - [x] 1. Instalacja, wspólna sieć, XOR uczony Adamem i algorytmem genetycznym
 - [x] 2. Zapis wyników, wykres, pierwszy gotowy folder `e1_xor`
-- [ ] 3. Dwa księżyce i obrazek podziału płaszczyzny
+- [x] 3. Dwa księżyce i obrazek podziału płaszczyzny
 - [ ] 4. Iris, Wine, Breast Cancer z powtórzeniami i równym budżetem
 - [ ] 5. Prosty interfejs: zakładka „Wyniki”
 - [ ] 6. SGD, strategia ewolucyjna, NEAT (po rozmowie z promotorem)

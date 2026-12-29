@@ -21,7 +21,7 @@ def ucz_genetycznie(
         bledy = zadanie.blad(wyjscia)
         kolejnosc = bledy.argsort()
         najlepszy = kolejnosc[0]
-        yield pokolenie * populacja, bledy[najlepszy], wyjscia[najlepszy : najlepszy + 1]
+        yield pokolenie * populacja, bledy[najlepszy], osobniki[najlepszy : najlepszy + 1]
 
         # 2. Selekcja: rodzicem zostaje najlepszy z kilku wylosowanych.
         ile_dzieci = populacja - elita

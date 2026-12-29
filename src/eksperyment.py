@@ -14,49 +14,61 @@ from src.zadania import ZADANIA
 
 
 def uruchom(config):
-    """Zwraca tabelę z przebiegiem uczenia wszystkich metod i powtórzeń."""
+    """Zwraca tabelę z przebiegiem uczenia i wagi z pierwszego powtórzenia do mapy."""
     torch.set_num_threads(1)  # przy tak małych sieciach jeden wątek jest najszybszy
-    zadanie = ZADANIA[config["zadanie"]]()
+    rodzaj_zadania = ZADANIA[config["zadanie"]]
     siec = Siec(config["siec"])
     wiersze = []
+    wagi_do_mapy = {}
 
     for metoda, ustawienia in config["metody"].items():
         # Rozgrzewka: pierwsze użycie PyTorcha jest wolne i psułoby pomiar czasu.
-        for _ in METODY[metoda](siec, zadanie, 500, torch.Generator()):
+        for _ in METODY[metoda](siec, rodzaj_zadania(), 500, torch.Generator()):
             pass
 
         for ziarno in range(config["powtorzenia"]):
+            zadanie = rodzaj_zadania(ziarno)
             generator = torch.Generator().manual_seed(ziarno)
             przebieg = METODY[metoda](
                 siec, zadanie, config["budzet"], generator, **(ustawienia or {})
             )
+            czas = 0.0
             start = time.perf_counter()
-            for ewaluacje, blad, wyjscia in przebieg:
+            for ewaluacje, blad, wagi in przebieg:
                 if ewaluacje % config["zapis_co"] == 0:
-                    czas = time.perf_counter() - start
-                    trafnosc = zadanie.trafnosc(wyjscia).item()
+                    # Sprawdzanie i zapis nie wliczają się do czasu uczenia.
+                    czas += time.perf_counter() - start
+                    ucz, test = zadanie.trafnosc(siec, wagi)
                     wiersze.append(
-                        (metoda, ziarno, ewaluacje, blad.item(), trafnosc, czas)
+                        (metoda, ziarno, ewaluacje, blad.item(), ucz, test, czas)
                     )
+                    if ziarno == 0 and ewaluacje in config.get("mapa", []):
+                        wagi_do_mapy[metoda, ewaluacje] = wagi.clone()
+                    start = time.perf_counter()
         print(f"  {metoda}: gotowe ({config['powtorzenia']} powtórzeń)")
 
-    kolumny = ["metoda", "ziarno", "ewaluacje", "blad", "trafnosc", "czas_s"]
-    return pd.DataFrame(wiersze, columns=kolumny)
+    kolumny = [
+        "metoda", "ziarno", "ewaluacje", "blad", "trafnosc_ucz", "trafnosc", "czas_s",
+    ]
+    return pd.DataFrame(wiersze, columns=kolumny), wagi_do_mapy
 
 
-def podsumuj(wyniki):
-    """Jedna linia na metodę: ile razy się udało, jak szybko, z jakim błędem."""
+def podsumuj(wyniki, prog=1.0):
+    """Jedna linia na metodę: ile razy się udało, jak szybko, z jakim wynikiem.
+
+    Zadanie jest rozwiązane, gdy trafność na danych testowych osiąga `prog`.
+    """
     linie = []
     for metoda, dane in wyniki.groupby("metoda", sort=False):
         koniec = dane.groupby("ziarno").last()
-        rozwiazane = koniec["trafnosc"] == 1
-        # Moment rozwiązania: od tego zapisu trafność już nie spada poniżej 100%.
-        momenty = dane.groupby("ziarno")[["ewaluacje", "trafnosc"]].apply(_moment)
+        momenty = moment_rozwiazania(dane, prog)
         linie.append(
             {
                 "metoda": metoda,
-                "rozwiazane": f"{rozwiazane.sum()}/{len(koniec)}",
-                "ewaluacje_do_rozwiazania": momenty[rozwiazane].median(),
+                "rozwiazane": f"{(koniec['trafnosc'] >= prog).sum()}/{len(koniec)}",
+                "ewaluacje_do_rozwiazania": momenty.median(),
+                "trafnosc": koniec["trafnosc"].median(),
+                "trafnosc_min": koniec["trafnosc"].min(),
                 "blad_koncowy": koniec["blad"].median(),
                 "czas_s": koniec["czas_s"].median(),
             }
@@ -64,10 +76,9 @@ def podsumuj(wyniki):
     return pd.DataFrame(linie)
 
 
-def _moment(dane):
-    zle = dane[dane["trafnosc"] < 1]
-    dobre = dane if zle.empty else dane[dane["ewaluacje"] > zle["ewaluacje"].max()]
-    return dobre["ewaluacje"].min()
+def moment_rozwiazania(dane, prog):
+    """Pierwszy zapis, w którym każde powtórzenie osiągnęło próg."""
+    return dane[dane["trafnosc"] >= prog].groupby("ziarno")["ewaluacje"].min()
 
 
 def opis_uruchomienia(config):

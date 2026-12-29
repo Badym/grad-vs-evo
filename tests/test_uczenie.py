@@ -1,10 +1,12 @@
-"""Sprawdza, czy sieć liczy dobrze i czy obie metody rozwiązują XOR."""
+"""Sprawdza, czy sieć liczy dobrze i czy obie metody rozwiązują proste zadania."""
 
 import pytest
 import torch
 
 from src.metody import METODY
 from src.siec import Siec
+from src.zadania import ZADANIA
+from src.zadania.ksiezyce import Ksiezyce
 from src.zadania.xor import Xor
 
 
@@ -33,20 +35,39 @@ def test_siec_liczy_tak_samo_jak_pytorch():
             assert torch.allclose(siec.policz(wagi, x)[nr], wzor(x), atol=1e-6)
 
 
-def test_ocena_xor():
+def test_blad_jest_maly_dla_dobrych_odpowiedzi():
     dobre = torch.tensor([[[-9.0], [9.0], [9.0], [-9.0]]])
-    assert Xor().trafnosc(dobre).item() == 1
-    assert Xor().trafnosc(-dobre).item() == 0
     assert Xor().blad(dobre).item() < 0.001 < Xor().blad(-dobre).item()
 
 
+def test_trafnosc_liczy_poprawne_odpowiedzi():
+    # Same zera: sieć zawsze odpowiada "0", czyli dobrze w połowie przypadków.
+    siec = Siec([2, 4, 1])
+    zera = torch.zeros(1, siec.liczba_wag)
+    assert Xor().trafnosc(siec, zera) == (0.5, 0.5)
+    assert Ksiezyce().trafnosc(siec, zera) == (0.5, 0.5)
+
+
+def test_ksiezyce_maja_osobne_dane_testowe():
+    zadanie = Ksiezyce()
+    wspolne = (zadanie.x[:, None] == zadanie.x_test[None]).all(dim=2)
+    assert not wspolne.any()
+    assert torch.equal(zadanie.x, Ksiezyce().x)
+    assert not torch.equal(zadanie.x, Ksiezyce(1).x)
+
+
 @pytest.mark.parametrize("metoda", METODY)
-def test_metoda_rozwiazuje_xor_w_budzecie(metoda):
-    przebieg = list(METODY[metoda](Siec([2, 4, 1]), Xor(), 5000, generator()))
-    ewaluacje, blad, wyjscia = przebieg[-1]
+@pytest.mark.parametrize(
+    "nazwa, warstwy, prog", [("xor", [2, 4, 1], 1.0), ("ksiezyce", [2, 8, 1], 0.9)]
+)
+def test_metoda_rozwiazuje_zadanie_w_budzecie(metoda, nazwa, warstwy, prog):
+    siec, zadanie = Siec(warstwy), ZADANIA[nazwa]()
+    przebieg = list(METODY[metoda](siec, zadanie, 5000, generator()))
+    ewaluacje, blad, wagi = przebieg[-1]
     assert ewaluacje == 5000
-    assert Xor().trafnosc(wyjscia).item() == 1
     assert blad < przebieg[0][1]
+    assert torch.isclose(zadanie.blad(siec.policz(wagi, zadanie.x))[0], blad)
+    assert zadanie.trafnosc(siec, wagi)[1] >= prog
 
 
 @pytest.mark.parametrize("metoda", METODY)
