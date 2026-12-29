@@ -33,7 +33,8 @@ grad-vs-evo/
 │   │   ├── trafnosc.png  trafność na danych testowych
 │   │   ├── mapa.png      podział punktów (tylko zadania na płaszczyźnie)
 │   │   ├── walidacja.png próbny egzamin (tylko zadania z walidacją)
-│   │   └── pomylki.png   która klasa z którą się myli
+│   │   ├── pomylki.png   która klasa z którą się myli
+│   │   └── statystyka.csv testy, czy różnica jest prawdziwa
 │   ├── e1_ksiezyce/
 │   ├── e2_iris/
 │   └── ...
@@ -107,8 +108,8 @@ Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tyl
 - [x] 1. Instalacja, wspólna sieć, XOR uczony Adamem i algorytmem genetycznym
 - [x] 2. Zapis wyników, wykres, pierwszy gotowy folder `e1_xor`
 - [x] 3. Dwa księżyce i obrazek podziału płaszczyzny
-- [ ] 4. Iris (gotowe), Wine, Breast Cancer z powtórzeniami, walidacją i równym budżetem
+- [x] 4. Iris, Wine, Breast Cancer z powtórzeniami, walidacją i równym budżetem
 - [x] 5. Interfejs: przegląd, wyniki, uczenie na żywo
 - [ ] 6. SGD, strategia ewolucyjna, NEAT (po rozmowie z promotorem)
 - [ ] 7. Parzystość, skalowalność, MNIST, sieć bez gradientu
-- [ ] 8. Testy statystyczne
+- [ ] 8. Testy statystyczne (dla dwóch metod gotowe, test Friedmana dla wielu metod i zbiorów później)

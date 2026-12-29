@@ -35,7 +35,7 @@ Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu id
 | Ewaluacje do 90% (mediana) | do 50 | 450 |
 | Najlepszy próbny egzamin (mediana ewaluacji) | 350 | 3100 |
 | Trafność bez walidacji, na końcu budżetu (średnia) | 94,0% | 94,4% |
-| Czas całego budżetu (mediana) | ok. 1,8 s | ok. 0,05 s |
+| Czas całego budżetu (mediana) | ok. 1,5 s | ok. 0,04 s |
 
 W tych samych podziałach gradient był lepszy 10 razy, ewolucja 6 razy, a 14 razy był remis.
 
@@ -49,7 +49,8 @@ W tych samych podziałach gradient był lepszy 10 razy, ewolucja 6 razy, a 14 ra
 ## Na co uważać
 
 - Test ma tylko 30 kwiatków, a wszystkie powtórzenia korzystają z tych samych 150, więc nie są w pełni niezależne.
-- Różnice nie były jeszcze sprawdzone testem statystycznym, a ustawienia metod nie były strojone.
+- Testy statystyczne nie wykazują różnicy (Wilcoxon p = 0,40; test t z poprawką na wspólne dane p = 0,80). Szczegóły: [statystyka.csv](statystyka.csv).
+- Ustawienia metod nie były strojone.
 - Iris jest łatwy: na tych samych podziałach regresja logistyczna, czyli model bez warstwy ukrytej, ma średnio 94,6%. To zadanie nie pokaże więc granic żadnej z metod.
 
 ## Jak powtórzyć

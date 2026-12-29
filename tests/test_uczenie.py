@@ -1,11 +1,13 @@
 """Sprawdza, czy sieć liczy dobrze i czy obie metody rozwiązują proste zadania."""
 
+import pandas as pd
 import pytest
 import torch
 
 from src.eksperyment import uruchom
 from src.metody import METODY
 from src.siec import Siec
+from src.statystyka import porownaj_metody
 from src.zadania import ZADANIA
 from src.zadania.iris import Iris
 from src.zadania.ksiezyce import Ksiezyce
@@ -69,6 +71,16 @@ def test_iris_jest_dzielony_rowno_i_bez_powtorzen():
     assert not torch.equal(Iris(5).numery["test"], Iris(6).numery["test"])
 
 
+@pytest.mark.parametrize("nazwa", ["iris", "wine", "cancer"])
+def test_opis_zadania_pasuje_do_danych(nazwa):
+    zadanie = ZADANIA[nazwa]()
+    assert zadanie.surowe.shape[1] == zadanie.WEJSCIA == len(zadanie.CECHY)
+    klasy = torch.cat([zadanie.y, zadanie.y_wal, zadanie.y_test]).unique()
+    assert len(klasy) == zadanie.WYJSCIA == len(zadanie.KLASY)
+    numery = torch.cat(list(zadanie.numery.values()))
+    assert sorted(numery.tolist()) == list(range(len(zadanie.surowe)))
+
+
 def test_blad_iris_zgadza_sie_z_pytorchem():
     siec, zadanie = Siec([4, 8, 3]), Iris()
     wyjscia = siec.policz(siec.losowe_wagi(3, generator()), zadanie.x)
@@ -96,6 +108,17 @@ def test_walidacja_wybiera_najlepszy_probny_egzamin():
         assert zadanie.trafnosc(siec, wagi["adam", ziarno])[1] == wybrany["trafnosc"]
 
 
+@pytest.mark.parametrize("przewaga, istotna", [(0.0, False), (0.2, True)])
+def test_statystyka_odroznia_przewage_od_przypadku(przewaga, istotna):
+    szum = torch.randn(30, generator=generator()).mul(0.01).tolist()
+    wiersze = [("adam", z, 0.1, 0.7 + przewaga + szum[z]) for z in range(30)]
+    wiersze += [("ga", z, 0.1, 0.7 + szum[-z - 1]) for z in range(30)]
+    wyniki = pd.DataFrame(wiersze, columns=["metoda", "ziarno", "blad_wal", "trafnosc"])
+    test = porownaj_metody(wyniki, 90, 30).iloc[0]
+    assert (test["p_wilcoxon"] < 0.05) == istotna
+    assert (test["p_z_poprawka"] < 0.05) == istotna
+
+
 def test_nowe_punkty_nie_powtarzaja_danych():
     zadanie = Ksiezyce()
     x, y = zadanie.nowe_punkty(100, 0)
@@ -107,7 +130,8 @@ def test_nowe_punkty_nie_powtarzaja_danych():
 
 @pytest.mark.parametrize("metoda", METODY)
 @pytest.mark.parametrize(
-    "nazwa, warstwy, prog", [("xor", [2, 4, 1], 1.0), ("ksiezyce", [2, 8, 1], 0.9), ("iris", [4, 8, 3], 0.85)]
+    "nazwa, warstwy, prog", [("xor", [2, 4, 1], 1.0), ("ksiezyce", [2, 8, 1], 0.9), ("iris", [4, 8, 3], 0.85),
+     ("wine", [13, 8, 3], 0.8), ("cancer", [30, 8, 2], 0.85)]
 )
 def test_metoda_rozwiazuje_zadanie_w_budzecie(metoda, nazwa, warstwy, prog):
     siec, zadanie = Siec(warstwy), ZADANIA[nazwa]()

@@ -1,5 +1,6 @@
 """Interfejs w przeglądarce. Uruchomienie: uv run streamlit run app.py"""
 
+import math
 import re
 import time
 from pathlib import Path
@@ -26,7 +27,10 @@ WYKRESY = [
 ]
 # Ile sekund czekać po każdej klatce uczenia na żywo.
 TEMPO = {"Bardzo wolno": 1.2, "Wolno": 0.5, "Szybko": 0.0}
-NAZWY_ZADAN = {"xor": "XOR", "ksiezyce": "Dwa księżyce", "iris": "Iris"}
+NAZWY_ZADAN = {
+    "xor": "XOR", "ksiezyce": "Dwa księżyce", "iris": "Iris",
+    "wine": "Wine", "cancer": "Breast Cancer",
+}
 
 
 # --- Wczytywanie gotowych porównań ---
@@ -298,16 +302,23 @@ def pokaz_wlasny_przyklad(siec, zadanie, stan):
     st.divider()
     st.subheader("Podaj własny przykład")
     st.write("Ustaw cechy i zobacz, co odpowiedzą sieci. Teraz już się nie uczą.")
-    wartosci = []
-    for numer, (kolumna, cecha) in enumerate(zip(st.columns(zadanie.WEJSCIA), zadanie.CECHY)):
+    # Cechy bez suwaka mają wartość typową, czyli medianę ze wszystkich danych.
+    przyklad = zadanie.surowe.median(dim=0).values
+    suwaki = zadanie.NA_SUWAKACH
+    for numer, kolumna in zip(suwaki, st.columns(len(suwaki))):
         dane = zadanie.surowe[:, numer]
-        wartosci.append(
-            kolumna.slider(
-                cecha, round(dane.min().item(), 1), round(dane.max().item(), 1),
-                round(dane.median().item(), 1), step=0.1,
-            )
+        od, do = dane.min().item(), dane.max().item()
+        cyfry = -math.floor(math.log10((do - od) / 20))  # np. krok 0,1 dla centymetrów
+        przyklad[numer] = kolumna.slider(
+            zadanie.CECHY[numer], round(od, cyfry), round(do, cyfry),
+            round(dane.median().item(), cyfry), step=10.0**-cyfry,
         )
-    x = zadanie.standaryzuj(torch.tensor([wartosci]))
+    if len(suwaki) < zadanie.WEJSCIA:
+        st.caption(
+            f"Suwaki zmieniają {len(suwaki)} z {zadanie.WEJSCIA} cech. "
+            "Pozostałe mają wartości typowe (mediana)."
+        )
+    x = zadanie.standaryzuj(przyklad[None])
     for kolumna, (metoda, s) in zip(st.columns(max(2, len(stan))), stan.items()):
         szanse = torch.softmax(siec.policz(s["wagi"], x)[0, 0], dim=0).tolist()
         najlepsza = szanse.index(max(szanse))

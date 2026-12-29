@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 from src.metody import METODY
 from src.na_zywo import ucz_na_zywo
 from src.siec import Siec
+from src.zadania import ZADANIA
 from src.zadania.ksiezyce import Ksiezyce
 
 GLOWNY = Path(__file__).parent.parent
@@ -29,7 +30,7 @@ def test_strona_pokazuje_wszystkie_porownania(strona):
         assert not strona.exception
 
 
-@pytest.mark.parametrize("zadanie", ["xor", "ksiezyce", "iris"])
+@pytest.mark.parametrize("zadanie", list(ZADANIA))
 def test_start_uczy_i_wynik_zostaje_na_ekranie(strona, zadanie):
     strona.selectbox[1].select(zadanie)
     strona.select_slider[0].set_value(1000)
@@ -38,7 +39,7 @@ def test_start_uczy_i_wynik_zostaje_na_ekranie(strona, zadanie):
     assert not strona.exception
     nazwy = [m.label for m in strona.metric]
     assert nazwy.count("Trafność na nowych") == len(METODY)
-    napis = ": to **" if zadanie == "iris" else "Twój punkt"
+    napis = ": to **" if ZADANIA[zadanie].WEJSCIA > 2 else "Twój punkt"
     odpowiedzi = [m.value for m in strona.markdown if napis in m.value]
     assert len(odpowiedzi) == len(METODY)
     strona.slider[0].set_value(4).run()  # zmiana ustawień nie kasuje wyniku

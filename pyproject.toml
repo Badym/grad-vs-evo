@@ -9,6 +9,7 @@ dependencies = [
     "pandas",
     "pyyaml",
     "scikit-learn>=1.10.0",
+    "scipy>=1.18.1",
     "streamlit>=1.69.0",
     "torch",
 ]

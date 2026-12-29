@@ -14,6 +14,7 @@ class Iris(ZadanieKlasy):
         "Długość płatka (cm)", "Szerokość płatka (cm)",
     ]
     NA_RYSUNKU = (2, 3)  # wymiary płatka najlepiej rozdzielają gatunki
+    NA_SUWAKACH = (0, 1, 2, 3)
 
     def __init__(self, ziarno=0):
         dane = load_iris()

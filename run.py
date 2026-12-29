@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from src.eksperyment import ma_walidacje, opis_uruchomienia, podsumuj, uruchom
+from src.statystyka import porownaj_metody
 from src.wykresy import (
     mapa_podzialu,
     wykres_bledu,
@@ -13,6 +14,7 @@ from src.wykresy import (
     wykres_trafnosci,
     wykres_walidacji,
 )
+from src.zadania import ZADANIA
 
 GLOWNY = Path(__file__).parent
 
@@ -42,6 +44,10 @@ def main():
     if ma_walidacje(wyniki):
         wykres_walidacji(wyniki, config["tytul"], folder / "walidacja.png")
         wykres_pomylek(wagi_koncowe, config, folder / "pomylki.png")
+        zadanie = ZADANIA[config["zadanie"]]()
+        testy = porownaj_metody(wyniki, len(zadanie.x), len(zadanie.x_test))
+        testy.to_csv(folder / "statystyka.csv", index=False)
+        print(testy.to_string(index=False))
     if wagi_do_mapy:
         mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
 

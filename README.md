@@ -17,7 +17,8 @@ Porównuje dwa sposoby uczenia sieci neuronowych:
 | E1 | [Dwa księżyce](porownania/e1_ksiezyce/README.md) | jak sieć dzieli punkty | **gotowe** |
 | E1 | parzystość N bitów | czy metody działają | planowane |
 | E2 | [Iris](porownania/e2_iris/README.md) | jakość i czas na małych sieciach | **gotowe** |
-| E2 | Wine, Breast Cancer | jakość i czas na małych sieciach | planowane |
+| E2 | [Wine](porownania/e2_wine/README.md) | jakość i czas na małych sieciach | **gotowe** |
+| E2 | [Breast Cancer](porownania/e2_cancer/README.md) | jakość i czas na małych sieciach | **gotowe** |
 | E3 | skalowalność | kiedy ewolucja przestaje dawać radę | planowane |
 | E4 | MNIST lub Fashion-MNIST | granice możliwości neuroewolucji | planowane |
 | E5 | sieć z funkcją skokową | co, gdy gradientu nie da się policzyć | planowane |
@@ -31,7 +32,7 @@ Każde porównanie ma własny folder w `porownania/` z ustawieniami, wykresem i 
 
 ## Status
 
-Działają trzy pierwsze porównania (XOR, dwa księżyce, Iris) i interfejs. Zakres kolejnych do ustalenia z promotorem.
+Gotowe są porównania na małych zadaniach (E2 oraz XOR i dwa księżyce z E1) i interfejs. Zakres kolejnych do ustalenia z promotorem.
 
 ## Uruchomienie
 
