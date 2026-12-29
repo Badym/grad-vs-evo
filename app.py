@@ -3,6 +3,7 @@
 import math
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 import altair as alt
@@ -13,12 +14,17 @@ import yaml
 from matplotlib.figure import Figure
 
 from src.na_zywo import ucz_na_zywo
+from src.rysowanie import na_obrazek, pole_do_rysowania
 from src.siec import Siec
-from src.wykresy import GRUPY, STYL, rysuj_podzial, rysuj_pomylki
+from src.wykresy import GRUPY, STYL, rysuj_obrazki, rysuj_podzial, rysuj_pomylki
 from src.zadania import ZADANIA
+from src.zapis import wczytaj, zapisane, zapisz
 
 POROWNANIA = Path(__file__).parent / "porownania"
 WYKRESY = [
+    ("skalowalnosc.png", "Wielkość sieci"),
+    ("krzywe.png", "Przebieg uczenia"),
+    ("czas.png", "Czas"),
     ("mapa.png", "Mapa podziału"),
     ("trafnosc.png", "Trafność"),
     ("blad.png", "Błąd"),
@@ -29,7 +35,7 @@ WYKRESY = [
 TEMPO = {"Bardzo wolno": 1.2, "Wolno": 0.5, "Szybko": 0.0}
 NAZWY_ZADAN = {
     "xor": "XOR", "ksiezyce": "Dwa księżyce", "iris": "Iris",
-    "wine": "Wine", "cancer": "Breast Cancer",
+    "wine": "Wine", "cancer": "Breast Cancer", "cyfry": "Odręczne cyfry",
 }
 
 
@@ -65,6 +71,8 @@ def wczytaj_opis(plik):
 
 
 def liczba(x):
+    if pd.isna(x):
+        return "nie osiągnięto"
     return f"{x:,.0f}".replace(",", " ")
 
 
@@ -81,9 +89,11 @@ def pokaz_przeglad(porownania):
     wiersze = []
     for porownanie in porownania.values():
         for _, wynik in porownanie["wyniki"].iterrows():
+            wagi = wynik.get("wagi") or Siec(porownanie["config"]["siec"]).liczba_wag
             wiersze.append(
                 {
                     "Porównanie": porownanie["nazwa"],
+                    "Wagi": liczba(wagi),
                     "Metoda": STYL[wynik["metoda"]][0],
                     "Ewaluacje do rozwiązania": liczba(wynik["ewaluacje_do_rozwiazania"]),
                     "Rozwiązane": wynik["rozwiazane"],
@@ -94,7 +104,7 @@ def pokaz_przeglad(porownania):
     st.dataframe(pd.DataFrame(wiersze), hide_index=True, width="stretch")
     st.caption(
         "Ewaluacja to jedno przejście jednej sieci w przód przez dane uczące. "
-        "Ustawienia metod nie były jeszcze strojone, więc to wyniki wstępne."
+        "Ustawienia metod były strojone tylko w skalowalności, reszta to wyniki wstępne."
     )
 
 
@@ -131,7 +141,7 @@ def pokaz_na_zywo():
     metody = lewa.multiselect(
         "Metody", list(STYL), default=list(STYL), format_func=lambda m: STYL[m][0]
     )
-    neurony = srodek.slider("Neurony ukryte", 1, 32, 8)
+    neurony = srodek.slider("Neurony ukryte", 1, 128, 32 if zadanie == "cyfry" else 8)
     budzet = srodek.select_slider(
         "Budżet (ewaluacje)", [1000, 2000, 5000, 10000, 20000], value=5000,
         format_func=liczba,
@@ -142,39 +152,70 @@ def pokaz_na_zywo():
     siec = Siec([ZADANIA[zadanie].WEJSCIA, neurony, ZADANIA[zadanie].WYJSCIA])
     prawa.metric("Liczba wag w sieci", siec.liczba_wag)
 
+    with st.expander("Ustawienia metod"):
+        a, b = st.columns(2)
+        ustawienia_metod = {
+            "adam": {
+                "krok_uczenia": a.select_slider(
+                    "Gradient: krok uczenia", [0.0003, 0.001, 0.003, 0.01, 0.03], value=0.01,
+                )
+            },
+            "ga": {
+                "sila_mutacji": b.select_slider(
+                    "Ewolucja: siła mutacji", [0.003, 0.01, 0.03, 0.1, 0.3],
+                    value=0.03 if zadanie == "cyfry" else 0.3,
+                    help="Przy większych sieciach lepiej działa słabsza mutacja.",
+                )
+            },
+        }
     tempo = st.radio("Tempo animacji", list(TEMPO), index=1, horizontal=True)
     start = st.button("Start", type="primary", disabled=not metody)
+    miejsce_na_zapisane = st.empty()
     miejsce = st.empty()
     miejsce_na_nowe = st.empty()  # znika na czas uczenia
     # Przycisk pod mapami prosi o naukę od nowa, z dodatkowymi punktami.
     powtorka = st.session_state.pop("powtorka", None)
     if start or powtorka:
         if powtorka:
-            siec, dane, metody, budzet, ziarno, nazwa, przed = powtorka
+            siec, dane, metody, budzet, ziarno, zadanie, ustawienia_metod, przed = powtorka
         else:
-            dane, nazwa, przed = ZADANIA[zadanie](ziarno), NAZWY_ZADAN[zadanie], {}
-        ustawienia = (
-            f"{nazwa}, {siec.liczba_wag} wag, ziarno {ziarno}, "
-            f"przykładów do nauki: {len(dane.x)}"
-        )
+            dane, przed = ZADANIA[zadanie](ziarno), {}
+        st.session_state.pop("wczytane", None)
         historia = []
-        for ewaluacje, stan in ucz_na_zywo(siec, dane, metody, budzet, ziarno):
+        for ewaluacje, stan in ucz_na_zywo(
+            siec, dane, metody, budzet, ziarno, ustawienia_metod
+        ):
             for metoda, s in stan.items():
                 historia.append((STYL[metoda][0], ewaluacje, s["test"], s["blad"]))
-            ekran = (siec, dane, budzet, ewaluacje, stan, historia, ustawienia, przed)
+            nauka = {
+                "zadanie": zadanie, "siec": siec, "dane": dane, "budzet": budzet,
+                "ziarno": ziarno, "ustawienia": ustawienia_metod, "ewaluacje": ewaluacje,
+                "stan": stan, "historia": historia, "przed": przed,
+            }
             with miejsce.container():
-                pokaz_stan(*ekran)
-            st.session_state["ostatni"] = ekran  # zostaje też po zatrzymaniu
-            st.session_state["ostatnia_nauka"] = (ziarno, nazwa)
+                pokaz_stan(nauka)
+            st.session_state["ostatni"] = nauka  # zostaje też po zatrzymaniu
             time.sleep(TEMPO[tempo])
-    elif "ostatni" in st.session_state:
-        with miejsce.container():
-            pokaz_stan(*st.session_state["ostatni"])
+        zapisz(nauka)
+    else:
+        if "ostatni" not in st.session_state:
+            for plik in zapisane():  # po otwarciu strony: ostatnio uczone
+                if wczytaj_na_strone(plik):
+                    break
+        if "ostatni" in st.session_state:
+            with miejsce.container():
+                pokaz_stan(st.session_state["ostatni"])
+    with miejsce_na_zapisane.container():
+        pokaz_zapisane()
     if "ostatni" in st.session_state:
-        siec, dane, budzet, _, stan, *_ = st.session_state["ostatni"]
+        nauka = st.session_state["ostatni"]
+        siec, dane, budzet, stan = (nauka[k] for k in ("siec", "dane", "budzet", "stan"))
         with miejsce_na_nowe.container():
             if dane.WEJSCIA == 2:
                 pokaz_nowe_dane(siec, dane, budzet, stan)
+            elif hasattr(dane, "OBRAZEK"):
+                pokaz_rysowanie(siec, dane, stan)
+                pokaz_wybrany_obrazek(siec, dane, stan)
             else:
                 pokaz_wlasny_przyklad(siec, dane, stan)
     st.caption(
@@ -183,11 +224,73 @@ def pokaz_na_zywo():
     )
 
 
-def pokaz_stan(siec, zadanie, budzet, ewaluacje, stan, historia, ustawienia, przed):
+def pokaz_zapisane():
+    """Lista zapisanych sieci. Wybranie jednej od razu pokazuje ją na stronie."""
+    pliki = zapisane()
+    if pliki:
+        st.selectbox(
+            "Zapisane sieci", pliki, index=None, format_func=opisz_plik, key="wybor_zapisu",
+            placeholder="Wybierz, żeby wczytać bez uczenia", on_change=wczytaj_wybrane,
+        )
+    if "wczytane" in st.session_state:
+        st.info(
+            f"Wczytano sieci nauczone {st.session_state['wczytane']}. "
+            "Start uczy nowe, według ustawień powyżej."
+        )
+    if "blad_wczytania" in st.session_state:
+        st.warning(st.session_state.pop("blad_wczytania"))
+
+
+def wczytaj_wybrane():
+    plik = st.session_state["wybor_zapisu"]
+    st.session_state["wybor_zapisu"] = None  # żeby dało się wybrać to samo drugi raz
+    if plik:
+        wczytaj_na_strone(plik)
+
+
+def wczytaj_na_strone(plik):
+    """Zwraca, czy się udało."""
+    try:
+        st.session_state["ostatni"] = wczytaj(plik)
+        st.session_state["wczytane"] = data_pliku(plik)
+    except Exception:  # np. uszkodzony plik: strona ma działać dalej
+        st.session_state["blad_wczytania"] = f"Nie udało się wczytać pliku {plik.name}."
+        return False
+    return True
+
+
+def data_pliku(plik):
+    return datetime.fromtimestamp(plik.stat().st_mtime).strftime("%d.%m.%Y o %H:%M")
+
+
+def opisz_plik(plik):
+    czesci = re.fullmatch(r"(\w+)_(\d+)wag_(\d+)ewaluacji_ziarno(\d+)_\w+", plik.stem)
+    if not czesci:  # np. plik, któremu ktoś zmienił nazwę
+        return f"{plik.stem} ({data_pliku(plik)})"
+    zadanie, wagi, ewaluacje, ziarno = czesci.groups()
+    return (
+        f"{NAZWY_ZADAN.get(zadanie, zadanie)}, {liczba(int(wagi))} wag, "
+        f"budżet {liczba(int(ewaluacje))}, ziarno {ziarno} ({data_pliku(plik)})"
+    )
+
+
+def pokaz_stan(nauka):
+    siec, zadanie, stan = nauka["siec"], nauka["dane"], nauka["stan"]
+    budzet, ewaluacje = nauka["budzet"], nauka["ewaluacje"]
+    historia, przed = nauka["historia"], nauka["przed"]
     st.progress(
         ewaluacje / budzet,
-        f"{ustawienia}: {liczba(ewaluacje)} z {liczba(budzet)} ewaluacji",
+        f"{NAZWY_ZADAN[nauka['zadanie']]}, {siec.liczba_wag} wag, ziarno {nauka['ziarno']}, "
+        f"przykładów do nauki: {len(zadanie.x)}: "
+        f"{liczba(ewaluacje)} z {liczba(budzet)} ewaluacji",
     )
+    # XOR ma tylko 4 przykłady, więc sieć widzi wszystkie i nie ma czego nazwać nowym.
+    sa_nowe = zadanie.x_test is not zadanie.x
+    nazwa_trafnosci = "Trafność na nowych" if sa_nowe else "Trafność"
+    if sa_nowe:
+        opis = f"Na danych, których sieć nie widziała. Liczba przykładów: {len(zadanie.x_test)}."
+    else:
+        opis = "To zadanie nie ma osobnych danych testowych: sieć widzi wszystkie przykłady."
     for kolumna, (metoda, s) in zip(st.columns(max(2, len(stan))), stan.items()):
         kolumna.markdown(f"**{STYL[metoda][0]}**")
         a, b = kolumna.columns(2)
@@ -195,19 +298,21 @@ def pokaz_stan(siec, zadanie, budzet, ewaluacje, stan, historia, ustawienia, prz
         if metoda in przed:
             zmiana = f"{(s['test'] - przed[metoda]) * 100:+.1f} pkt proc.".replace(".", ",", 1)
         a.metric(
-            "Trafność na nowych", procent(s["test"]), zmiana,
-            help=f"Na danych, których sieć nie widziała ({len(zadanie.x_test)} przykładów).",
+            nazwa_trafnosci, procent(s["test"]), zmiana, help=opis,
         )
         b.metric("Trafność na uczących", procent(s["ucz"]))
         rysunek = Figure(figsize=(4.2, 3.4), dpi=110, layout="constrained")
-        pole = rysunek.subplots()
         if zadanie.WEJSCIA == 2:
-            malo_punktow = len(zadanie.x) < 20
-            rysuj_podzial(pole, siec, s["wagi"], zadanie, 160 if malo_punktow else 22)
+            wielkosc = 160 if len(zadanie.x) < 20 else 22
+            rysuj_podzial(rysunek.subplots(), siec, s["wagi"], zadanie, wielkosc)
+        elif hasattr(zadanie, "OBRAZEK"):
+            rysuj_obrazki(rysunek, siec, s["wagi"], zadanie)
         else:
-            rysuj_pomylki(pole, siec, s["wagi"], zadanie)
+            rysuj_pomylki(rysunek.subplots(), siec, s["wagi"], zadanie)
         kolumna.pyplot(rysunek)
-    if zadanie.WEJSCIA > 2:
+    if hasattr(zadanie, "OBRAZEK"):
+        st.caption("Nad obrazkiem jest odpowiedź sieci. Czerwony krzyżyk to pomyłka.")
+    elif zadanie.WEJSCIA > 2:
         st.caption(
             "Kolorowe znaki to dane testowe, a czerwone kółko to pomyłka sieci. Sieć widzi "
             f"wszystkie {zadanie.WEJSCIA} cechy, na rysunku mieszczą się tylko dwie."
@@ -216,18 +321,21 @@ def pokaz_stan(siec, zadanie, budzet, ewaluacje, stan, historia, ustawienia, prz
     tabela = pd.DataFrame(historia, columns=["Metoda", "Ewaluacje", "Trafność", "Błąd"])
     lewa, prawa = st.columns(2)
     lewa.altair_chart(
-        wykres_na_zywo(tabela, "Trafność", "Trafność na nowych danych", budzet)
+        wykres_na_zywo(
+            tabela, "Trafność", nazwa_trafnosci + (" danych" if sa_nowe else ""), budzet
+        )
     )
     prawa.altair_chart(wykres_na_zywo(tabela, "Błąd", "Błąd na danych uczących", budzet))
 
 
 def przygotuj_powtorke(siec, zadanie, budzet, stan, nowe):
     """Dokłada nowe punkty do danych uczących i prosi o naukę od nowa."""
-    ziarno, nazwa = st.session_state["ostatnia_nauka"]
+    nauka = st.session_state["ostatni"]
     przed = {metoda: s["test"] for metoda, s in stan.items()}
     wieksze = zadanie.z_dodatkowymi(*nowe)
     st.session_state["powtorka"] = (
-        siec, wieksze, list(stan), budzet, ziarno, nazwa, przed,
+        siec, wieksze, list(stan), budzet, nauka["ziarno"], nauka["zadanie"],
+        nauka["ustawienia"], przed,
     )
     # Te punkty sieć już pozna, więc do sprawdzania trzeba wylosować inne.
     st.session_state["losowanie"] += 1
@@ -248,6 +356,10 @@ def pokaz_nowe_dane(siec, zadanie, budzet, stan):
     if kolumny[0].button("Wylosuj inne punkty"):
         losowanie = st.session_state["losowanie"] = losowanie + 1
     nowe = zadanie.nowe_punkty(ile, losowanie)
+    # Wczytana sieć mogła już uczyć się na tych punktach. Wtedy losujemy dalej.
+    while nowe is not None and (nowe[0][:, None] == zadanie.x[None]).all(dim=2).any():
+        losowanie = st.session_state["losowanie"] = losowanie + 1
+        nowe = zadanie.nowe_punkty(ile, losowanie)
     if nowe is not None:
         kolumny[0].button(
             "Naucz sieci od nowa z tymi punktami", type="primary",
@@ -319,19 +431,74 @@ def pokaz_wlasny_przyklad(siec, zadanie, stan):
             "Pozostałe mają wartości typowe (mediana)."
         )
     x = zadanie.standaryzuj(przyklad[None])
+    pokaz_szanse(siec, zadanie, stan, x)
+
+
+@st.fragment  # po każdej kresce odświeża się tylko ta część strony
+def pokaz_rysowanie(siec, zadanie, stan):
+    """Użytkownik rysuje cyfrę myszką, a nauczone sieci mówią, co widzą."""
+    st.divider()
+    st.subheader("Narysuj własną cyfrę")
+    st.write("Rysuj myszką jedną cyfrę, od 0 do 9. Sieci odpowiadają po każdej kresce.")
+    lewa, prawa = st.columns([1, 1.3])
+    with lewa:
+        kreski = pole_do_rysowania("plotno")
+    if not kreski:
+        prawa.info("Tutaj zobaczysz, jak Twój rysunek widzi sieć.")
+        return
+    obrazek = na_obrazek(kreski, zadanie.surowe.sum(dim=1).mean().item())
+    x = zadanie.standaryzuj(obrazek[None])
+    prawa.pyplot(narysuj_obrazek(zadanie, x[0]), width=240)
+    prawa.caption("Tak widzi to sieć: tylko 8 na 8 punktów.")
+    pokaz_szanse(siec, zadanie, stan, x)
+    st.caption(
+        "Sieci uczyły się na cyfrach pisanych długopisem na papierze, więc na rysunkach "
+        "myszką mogą się mylić częściej niż na danych testowych."
+    )
+
+
+def narysuj_obrazek(zadanie, x):
+    rysunek = Figure(figsize=(2, 2), dpi=110, layout="constrained")
+    pole = rysunek.subplots()
+    pole.imshow(x.reshape(zadanie.OBRAZEK).numpy(), cmap="Greys", vmin=0, vmax=1)
+    pole.set(xticks=[], yticks=[])
+    return rysunek
+
+
+def pokaz_wybrany_obrazek(siec, zadanie, stan):
+    """Użytkownik wybiera obrazek testowy, a nauczone sieci mówią, co widzą."""
+    st.divider()
+    st.subheader("Pokaż sieciom wybraną cyfrę")
+    st.write("Tych obrazków sieci nie widziały podczas nauki. Teraz już się nie uczą.")
+    lewa, prawa = st.columns([1, 2])
+    ile = len(zadanie.x_test)
+    numer = lewa.number_input(f"Numer obrazka (0-{ile - 1})", 0, ile - 1, 0)
+    lewa.write(f"Prawdziwa cyfra: **{zadanie.KLASY[zadanie.y_test[numer]]}**")
+    prawa.pyplot(narysuj_obrazek(zadanie, zadanie.x_test[numer]), width=220)
+    pokaz_szanse(siec, zadanie, stan, zadanie.x_test[numer][None])
+
+
+def pokaz_szanse(siec, zadanie, stan, x):
+    """Odpowiedź każdej sieci i jej pewność, najwyżej trzy najbardziej prawdopodobne."""
     for kolumna, (metoda, s) in zip(st.columns(max(2, len(stan))), stan.items()):
-        szanse = torch.softmax(siec.policz(s["wagi"], x)[0, 0], dim=0).tolist()
-        najlepsza = szanse.index(max(szanse))
-        kolumna.markdown(f"**{STYL[metoda][0]}**: to **{zadanie.KLASY[najlepsza]}**")
-        for klasa, szansa in zip(zadanie.KLASY, szanse):
-            kolumna.progress(szansa, f"{klasa}: {procent(szansa)}")
+        szanse = torch.softmax(siec.policz(s["wagi"], x)[0, 0], dim=0)
+        najlepsze = szanse.argsort(descending=True).tolist()
+        kolumna.markdown(f"**{STYL[metoda][0]}**: to **{zadanie.KLASY[najlepsze[0]]}**")
+        pokazane = najlepsze[:3] if len(najlepsze) > 3 else sorted(najlepsze)
+        for klasa in pokazane:
+            szansa = min(1.0, szanse[klasa].item())
+            kolumna.progress(szansa, f"{zadanie.KLASY[klasa]}: {procent(szansa)}")
 
 
 def wykres_na_zywo(tabela, kolumna, tytul, budzet):
     if kolumna == "Trafność":
-        skala, os = alt.Scale(domain=[0.4, 1]), alt.Axis(format="%", title=None)
+        # Zwykle od 40%, ale słabsze wyniki też mają być widoczne.
+        dol = min(0.4, math.floor(tabela["Trafność"].min() * 10) / 10)
+        skala, os = alt.Scale(domain=[dol, 1]), alt.Axis(format="%", title=None)
     else:
         potegi = [10.0**-k for k in range(10)]
+        # Zera nie da się pokazać na skali logarytmicznej.
+        tabela = tabela.assign(**{kolumna: tabela[kolumna].clip(lower=potegi[-1])})
         skala = alt.Scale(type="log")
         os = alt.Axis(
             values=potegi, title=None,

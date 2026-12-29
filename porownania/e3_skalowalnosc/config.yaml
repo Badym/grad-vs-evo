@@ -1,0 +1,16 @@
+tytul: "Skalowalność: coraz większa sieć"
+rodzaj: skalowalnosc
+zadanie: cyfry                    # odręczne cyfry, obrazki 8 na 8 punktów
+ukryte: [2, 8, 32, 128, 512]      # neurony ukryte: od 160 do 38 410 wag
+budzet: 10000                     # ile ewaluacji (przejść sieci w przód) ma każda metoda
+powtorzenia: 10                   # każde z innym podziałem danych i innymi wagami
+zapis_co: 100                     # co ile ewaluacji zapisywać wynik i robić próbny egzamin
+prog: 0.9                         # od jakiej trafności na teście zadanie jest rozwiązane
+
+strojenie:                        # tyle samo prób dla każdej metody
+  ziarna: [100, 101, 102]         # inne niż w porównaniu (0-9)
+  metody:
+    adam:
+      krok_uczenia: [0.0003, 0.001, 0.003, 0.01, 0.03]
+    ga:
+      sila_mutacji: [0.003, 0.01, 0.03, 0.1, 0.3]

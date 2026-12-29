@@ -122,7 +122,7 @@ Po rozmowie z promotorem przesunąć daty pod prawdziwy termin. Zostawić **2–
 - **Język i biblioteki:** Python 3.12, PyTorch, NumPy, pandas, scikit-learn, SciPy, matplotlib, neat-python (jeśli dozwolone), Gymnasium (E6)
 - **Mój komputer:** Ryzen 5 9600X, 32 GB RAM, Radeon RX 9060 XT – zaczynam na samym procesorze, kartę dokładam przy E3/E4
 - **Plan B:** laptop z RTX 4060 – zawsze cały eksperyment na jednym komputerze
-- **Organizacja:** kod w prywatnym repozytorium na GitHubie, ustawienia eksperymentów w plikach YAML, wyniki w CSV z zapisanym sprzętem i wersjami bibliotek
+- **Organizacja:** kod w repozytorium na GitHubie, ustawienia eksperymentów w plikach YAML, wyniki w CSV z zapisanym sprzętem i wersjami bibliotek
 - **Bibliografia:** Zotero
 - **Pisanie:** LaTeX (Overleaf) lub Word – według wymagań wydziału
 
@@ -179,6 +179,6 @@ Na początek najlepiej przeczytać **Yao (1999)** i **Stanley i in. (2019)** –
 - [ ] Umówić spotkanie z promotorem i przejść przez punkt 2
 - [ ] Wypełnić formularz tematu (informacje niejawne: NIE)
 - [ ] Przeczytać Yao (1999) i Stanley i in. (2019)
-- [ ] Zainstalować Pythona 3.12 i PyTorcha (wersja na procesor)
-- [ ] Założyć repozytorium i zrobić pierwszy prototyp: XOR uczony gradientem i prostym algorytmem genetycznym
+- [x] Zainstalować Pythona 3.12 i PyTorcha (wersja na procesor)
+- [x] Założyć repozytorium i zrobić pierwszy prototyp: XOR uczony gradientem i prostym algorytmem genetycznym
 - [ ] Założyć bibliotekę w Zotero

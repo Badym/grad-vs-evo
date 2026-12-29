@@ -7,9 +7,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
 from matplotlib.ticker import (  # noqa: E402
     FuncFormatter,
     LogFormatterMathtext,
+    LogLocator,
     MaxNLocator,
     NullLocator,
     PercentFormatter,
@@ -125,6 +127,41 @@ def rysuj_pomylki(pole, siec, wagi, zadanie):
     pole.legend(frameon=False, fontsize=8, labelcolor=TEKST, loc="upper left")
 
 
+def rysuj_obrazki(rysunek, siec, wagi, zadanie, wiersze=4, kolumny=6):
+    """Kilka obrazków testowych, a nad każdym odpowiedź sieci."""
+    ile = wiersze * kolumny
+    odpowiedzi = zadanie.odpowiedzi(siec, wagi, zadanie.x_test)
+    # Co któryś obrazek, bo dane testowe są ułożone klasami.
+    numery = torch.linspace(0, len(zadanie.x_test) - 1, ile).long()
+    # Wszystkie obrazki są na jednym polu: tak rysuje się dużo szybciej.
+    bok_y, bok_x = zadanie.OBRAZEK
+    krok_y, krok_x = bok_y + 4, bok_x + 1.5  # odstęp, a nad obrazkiem miejsce na napis
+    pole = rysunek.subplots()
+    for nr, numer in enumerate(numery):
+        y, x = nr // kolumny * krok_y, nr % kolumny * krok_x
+        odpowiedz, prawda = odpowiedzi[numer].item(), zadanie.y_test[numer].item()
+        dobrze = odpowiedz == prawda
+        ramka = (x, x + bok_x, y + bok_y, y)
+        pole.imshow(
+            zadanie.x_test[numer].reshape(zadanie.OBRAZEK).numpy(), cmap="Greys",
+            vmin=0, vmax=1, extent=ramka, interpolation="nearest",
+        )
+        pole.add_patch(
+            Rectangle(
+                (x, y), bok_x, bok_y, fill=False, linewidth=1 if dobrze else 2,
+                edgecolor=SIATKA if dobrze else "#dc3c3d",
+            )
+        )
+        pole.text(
+            x + bok_x / 2, y - 0.5, zadanie.KLASY[odpowiedz] + ("" if dobrze else " ✗"),
+            ha="center", va="bottom", fontsize=11, color=TEKST if dobrze else "#dc3c3d",
+            fontweight="normal" if dobrze else "bold",
+        )
+    pole.set_xlim(-0.5, kolumny * krok_x - 1)
+    pole.set_ylim(wiersze * krok_y - 3.5, -3.5)
+    pole.set_axis_off()
+
+
 def _przebieg(wyniki, kolumna, tytul, podsumowanie=None):
     """Linia: mediana, pas: środkowa połowa powtórzeń, kropka: zadanie rozwiązane."""
     momenty = {}
@@ -167,6 +204,111 @@ def _przebieg(wyniki, kolumna, tytul, podsumowanie=None):
     os.spines["bottom"].set_color(SIATKA)
     os.tick_params(colors=TEKST_CICHY, length=0)
     return rys, os
+
+
+def wykres_skalowalnosci(wyniki, podsumowanie, tytul, sciezka):
+    """Trafność na teście względem wielkości sieci."""
+    wybrane = wyniki.loc[wyniki.groupby(["ukryte", "metoda", "ziarno"])["blad_wal"].idxmin()]
+    kwantyle = wybrane.groupby(["metoda", "ukryte"])["trafnosc"].quantile([0.25, 0.5, 0.75])
+    kwantyle = kwantyle.unstack()
+    wagi = podsumowanie.drop_duplicates("ukryte").set_index("ukryte")["wagi"]
+    rys, os = _os_wielkosci(wagi, tytul, "Linia: mediana, pas: środkowa połowa powtórzeń")
+    for nr, metoda in enumerate(wyniki["metoda"].unique()):
+        nazwa, kolor = STYL[metoda]
+        dane = kwantyle.loc[metoda]
+        przesuniecie = 9 if nr == 0 else -18  # pierwsza metoda nad linią, reszta pod
+        os.fill_between(wagi[dane.index], dane[0.25], dane[0.75], color=kolor, alpha=0.12, lw=0)
+        _linia_z_punktami(os, wagi[dane.index], dane[0.5], nazwa, kolor)
+        for x, y in zip(wagi[dane.index], dane[0.5]):
+            os.annotate(
+                f"{y:.0%}", (x, y), (0, przesuniecie), textcoords="offset points", ha="center",
+                fontsize=9, color=TEKST,
+            )
+    os.set_ylim(0, 1.08)
+    os.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    os.set_ylabel("Trafność na danych testowych", color=TEKST_CICHY)
+    os.legend(frameon=False, labelcolor=TEKST, loc="lower right")
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+def wykres_czasu(podsumowanie, tytul, sciezka):
+    """Czas uczenia względem wielkości sieci."""
+    wagi = podsumowanie.drop_duplicates("ukryte").set_index("ukryte")["wagi"]
+    rys, os = _os_wielkosci(wagi, tytul, "Czas zużycia całego budżetu na jednym rdzeniu")
+    for metoda, dane in podsumowanie.groupby("metoda", sort=False):
+        _linia_z_punktami(os, dane["wagi"], dane["czas_s"], *STYL[metoda])
+    os.set_yscale("log")
+    os.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
+    os.yaxis.set_major_formatter(FuncFormatter(lambda y, _: f"{y:g}".replace(".", ",")))
+    os.yaxis.set_minor_locator(NullLocator())
+    os.set_ylabel("Czas w sekundach (skala log.)", color=TEKST_CICHY)
+    os.legend(frameon=False, labelcolor=TEKST, loc="upper left")
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+def wykres_krzywych(wyniki, podsumowanie, tytul, sciezka):
+    """Trafność w trakcie uczenia, osobne pole dla każdej wielkości sieci."""
+    wagi = podsumowanie.drop_duplicates("ukryte").set_index("ukryte")["wagi"]
+    rys, pola = plt.subplots(
+        1, len(wagi), figsize=(2.5 * len(wagi), 3.4), dpi=160, layout="constrained",
+        sharey=True,
+    )
+    for pole, (ukryte, ile) in zip(pola, wagi.items()):
+        dane = wyniki[wyniki["ukryte"] == ukryte]
+        for metoda, swoje in dane.groupby("metoda", sort=False):
+            nazwa, kolor = STYL[metoda]
+            mediana = swoje.groupby("ewaluacje")["trafnosc"].median()
+            pole.plot(mediana.index, mediana, color=kolor, linewidth=2, label=nazwa)
+        pole.set_title(f"{_liczba(ile)} wag", fontsize=10, color=TEKST)
+        pole.set_xlim(0, wyniki["ewaluacje"].max())
+        pole.set_xticks([0, wyniki["ewaluacje"].max() / 2])
+        pole.xaxis.set_major_formatter(FuncFormatter(lambda x, _: _liczba(x)))
+        pole.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+        _wyczysc_osie(pole)
+    pola[0].set_ylim(0, 1)
+    pola[0].set_ylabel("Trafność na danych testowych", color=TEKST_CICHY)
+    rys.supxlabel("Liczba ewaluacji", fontsize=10, color=TEKST_CICHY)
+    rys.suptitle(tytul, x=0.01, ha="left", fontsize=13, fontweight="bold", color=TEKST)
+    uchwyty, nazwy = pola[0].get_legend_handles_labels()
+    rys.legend(
+        uchwyty, nazwy, loc="outside lower left", ncols=len(nazwy), frameon=False,
+        labelcolor=TEKST,
+    )
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+def _os_wielkosci(wagi, tytul, podtytul):
+    rys, os = plt.subplots(figsize=(8, 4.8), dpi=160, layout="constrained")
+    os.set_xscale("log")
+    os.set_xticks(wagi, [_liczba(ile) for ile in wagi])
+    os.xaxis.set_minor_locator(NullLocator())
+    os.set_xlabel("Liczba wag w sieci (skala log.)", color=TEKST_CICHY)
+    os.set_title(podtytul, loc="left", fontsize=9.5, color=TEKST_CICHY)
+    rys.suptitle(tytul, x=0.01, ha="left", fontsize=14, fontweight="bold", color=TEKST)
+    _wyczysc_osie(os)
+    return rys, os
+
+
+def _linia_z_punktami(os, x, y, nazwa, kolor):
+    os.plot(
+        x, y, "-o", color=kolor, linewidth=2, markersize=8, markeredgecolor="white",
+        markeredgewidth=1.5, label=nazwa,
+    )
+
+
+def _wyczysc_osie(os):
+    os.grid(axis="y", color=SIATKA, linewidth=0.8)
+    os.set_axisbelow(True)
+    os.spines[["top", "right", "left"]].set_visible(False)
+    os.spines["bottom"].set_color(SIATKA)
+    os.tick_params(colors=TEKST_CICHY, length=0)
+
+
+def _liczba(x):
+    return f"{x:,.0f}".replace(",", " ")
 
 
 def rysuj_podzial(pole, siec, wagi, zadanie, wielkosc_punktu=16, dane=None):

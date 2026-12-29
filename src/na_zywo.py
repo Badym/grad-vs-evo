@@ -7,15 +7,17 @@ from src.metody import METODY
 KLATKI = 40
 
 
-def ucz_na_zywo(siec, zadanie, metody, budzet, ziarno):
+def ucz_na_zywo(siec, zadanie, metody, budzet, ziarno, ustawienia=None):
     """Uczy kilka metod równolegle i co chwilę zwraca (yield) ich aktualny stan.
 
     Wszystkie metody dostają te same dane i są zatrzymywane po tej samej
     liczbie ewaluacji, więc na ekranie widać uczciwy wyścig.
+    `ustawienia` to np. {"ga": {"sila_mutacji": 0.03}}.
     """
     przebiegi = {
         metoda: METODY[metoda](
-            siec, zadanie, budzet, torch.Generator().manual_seed(ziarno)
+            siec, zadanie, budzet, torch.Generator().manual_seed(ziarno),
+            **(ustawienia or {}).get(metoda, {}),
         )
         for metoda in metody
     }

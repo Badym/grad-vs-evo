@@ -37,6 +37,7 @@ grad-vs-evo/
 │   │   └── statystyka.csv testy, czy różnica jest prawdziwa
 │   ├── e1_ksiezyce/
 │   ├── e2_iris/
+│   ├── e3_skalowalnosc/  także strojenie.csv i wykresy dla każdej wielkości sieci
 │   └── ...
 │
 ├── src/
@@ -45,11 +46,15 @@ grad-vs-evo/
 │   ├── na_zywo.py        uczenie krok po kroku dla interfejsu
 │   ├── wykresy.py        wszystkie wykresy w jednym stylu
 │   ├── statystyka.py     testy statystyczne
+│   ├── skalowalnosc.py   coraz większa sieć, ze strojeniem ustawień
+│   ├── rysowanie.py      pole do rysowania cyfry w interfejsie
+│   ├── zapis.py          zapis nauczonych sieci do folderu checkpoints/
 │   ├── zadania/          xor.py, ksiezyce.py, iris.py, ...
-│   └── metody/           gradient.py, genetyczny.py, strategia.py, neat.py
+│   └── metody/           gradient.py, genetyczny.py, kolejne metody później
 │
 ├── tests/                sprawdzenie, czy kod działa
 ├── results/              surowe wyniki CSV (poza repozytorium)
+├── checkpoints/          sieci nauczone w interfejsie (poza repozytorium)
 └── docs/                 plan i notatki do pracy
 ```
 
@@ -96,7 +101,7 @@ Strona uruchamiana lokalnie w przeglądarce (Streamlit): `uv run streamlit run a
 
 - **Przegląd** – jedna tabela ze wszystkimi porównaniami.
 - **Wyniki** – wybór porównania z listy, wykresy, tabela i wniosek.
-- **Na żywo** – wybór zadania, metod, wielkości sieci i budżetu, przycisk Start i wykres rysowany w trakcie uczenia. Przy XOR i księżycach także obrazek, jak sieć dzieli płaszczyznę. Po uczeniu można sprawdzić sieć na nowych punktach albo na własnym przykładzie, np. podać wymiary kwiatka.
+- **Na żywo** – wybór zadania, metod, wielkości sieci i budżetu, przycisk Start i wykres rysowany w trakcie uczenia. Przy XOR i księżycach także obrazek, jak sieć dzieli płaszczyznę. Po uczeniu można sprawdzić sieć na nowych punktach albo na własnym przykładzie, np. podać wymiary kwiatka albo narysować cyfrę. Nauczone sieci zapisują się same i wracają po ponownym otwarciu strony.
 - **Jak to działa** – proste wyjaśnienie obu metod i słowniczek.
 
 Nowy folder w `porownania/` pojawia się w interfejsie sam, gdy ma `config.yaml` i `podsumowanie.csv`. Opis i wniosek są brane z jego README.
@@ -111,5 +116,5 @@ Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tyl
 - [x] 4. Iris, Wine, Breast Cancer z powtórzeniami, walidacją i równym budżetem
 - [x] 5. Interfejs: przegląd, wyniki, uczenie na żywo
 - [ ] 6. SGD, strategia ewolucyjna, NEAT (po rozmowie z promotorem)
-- [ ] 7. Parzystość, skalowalność, MNIST, sieć bez gradientu
+- [ ] 7. Skalowalność na odręcznych cyfrach (gotowe), parzystość, MNIST, sieć bez gradientu
 - [ ] 8. Testy statystyczne (dla dwóch metod gotowe, test Friedmana dla wielu metod i zbiorów później)

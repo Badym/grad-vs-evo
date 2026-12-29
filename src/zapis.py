@@ -1,0 +1,54 @@
+"""Zapisywanie nauczonych sieci, żeby po ponownym otwarciu strony nie uczyć ich od nowa."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import torch
+
+from src.siec import Siec
+from src.zadania import ZADANIA
+
+FOLDER = Path(__file__).parent.parent / "checkpoints"
+
+
+def zapisz(nauka):
+    """Zapisuje zakończoną naukę. Te same ustawienia dają ten sam plik i ten sam wynik."""
+    dane, siec = nauka["dane"], nauka["siec"]
+    # Dane da się odtworzyć z ziarna, więc zapisujemy tylko punkty dołożone na stronie.
+    ile = len(ZADANIA[nauka["zadanie"]](nauka["ziarno"]).x)
+    dodatkowe = (dane.x[ile:].clone(), dane.y[ile:].clone()) if len(dane.x) > ile else None
+    tresc = {k: v for k, v in nauka.items() if k not in ("dane", "siec")}
+    tresc |= {"warstwy": list(siec.warstwy), "dodatkowe": dodatkowe}
+
+    znacznik = json.dumps(
+        [tresc["warstwy"], nauka["ustawienia"], sorted(nauka["stan"])],
+        sort_keys=True,
+    )
+    skrot = hashlib.sha256(znacznik.encode())
+    if dodatkowe:  # inne dołożone punkty to inna nauka, więc i inny plik
+        skrot.update(dodatkowe[0].numpy().tobytes())
+    nazwa = (
+        f"{nauka['zadanie']}_{siec.liczba_wag}wag_{nauka['budzet']}ewaluacji_"
+        f"ziarno{nauka['ziarno']}_{skrot.hexdigest()[:8]}.pt"
+    )
+    FOLDER.mkdir(exist_ok=True)
+    # Najpierw plik tymczasowy: przerwany zapis nie zepsuje poprzedniej wersji.
+    tymczasowy = FOLDER / (nazwa + ".tmp")
+    torch.save(tresc, tymczasowy)
+    tymczasowy.replace(FOLDER / nazwa)
+
+
+def zapisane():
+    """Pliki z nauczonymi sieciami, od najnowszego."""
+    return sorted(FOLDER.glob("*.pt"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def wczytaj(plik):
+    """Odtwarza naukę zapisaną przez `zapisz`."""
+    nauka = torch.load(plik, weights_only=True)  # tylko liczby i napisy, żadnego kodu
+    nauka["siec"] = Siec(nauka.pop("warstwy"))
+    dane = ZADANIA[nauka["zadanie"]](nauka["ziarno"])
+    dodatkowe = nauka.pop("dodatkowe")
+    nauka["dane"] = dane.z_dodatkowymi(*dodatkowe) if dodatkowe else dane
+    return nauka

@@ -4,10 +4,12 @@ import pandas as pd
 import pytest
 import torch
 
-from src.eksperyment import uruchom
+from src.eksperyment import podsumuj, uruchom
 from src.metody import METODY
 from src.siec import Siec
+from src.skalowalnosc import uruchom_skalowalnosc
 from src.statystyka import porownaj_metody
+from src.wykresy import wykres_bledu
 from src.zadania import ZADANIA
 from src.zadania.iris import Iris
 from src.zadania.ksiezyce import Ksiezyce
@@ -71,7 +73,7 @@ def test_iris_jest_dzielony_rowno_i_bez_powtorzen():
     assert not torch.equal(Iris(5).numery["test"], Iris(6).numery["test"])
 
 
-@pytest.mark.parametrize("nazwa", ["iris", "wine", "cancer"])
+@pytest.mark.parametrize("nazwa", ["iris", "wine", "cancer", "cyfry"])
 def test_opis_zadania_pasuje_do_danych(nazwa):
     zadanie = ZADANIA[nazwa]()
     assert zadanie.surowe.shape[1] == zadanie.WEJSCIA == len(zadanie.CECHY)
@@ -79,6 +81,31 @@ def test_opis_zadania_pasuje_do_danych(nazwa):
     assert len(klasy) == zadanie.WYJSCIA == len(zadanie.KLASY)
     numery = torch.cat(list(zadanie.numery.values()))
     assert sorted(numery.tolist()) == list(range(len(zadanie.surowe)))
+
+
+def test_cyfry_maja_jasnosc_od_0_do_1():
+    zadanie = ZADANIA["cyfry"]()
+    assert zadanie.x.min() == 0 and zadanie.x.max() == 1
+
+
+def test_strojenie_wybiera_najmniejszy_blad_walidacji():
+    config = {
+        "zadanie": "iris", "ukryte": [2, 4], "budzet": 500, "zapis_co": 50,
+        "powtorzenia": 2, "prog": 0.9,
+        "strojenie": {
+            "ziarna": [100],
+            "metody": {
+                "adam": {"krok_uczenia": [1e-6, 0.01]}, "ga": {"sila_mutacji": [1e-6, 0.3]},
+            },
+        },
+    }
+    wyniki, strojenie, podsumowanie = uruchom_skalowalnosc(config)
+    # Ustawienia bliskie zera prawie nie uczą, więc nie mogą wygrać.
+    assert set(strojenie[strojenie["wybrane"]]["wartosc"]) == {0.01, 0.3}
+    assert strojenie["wybrane"].sum() == 4
+    assert len(podsumowanie) == 4
+    assert set(wyniki["ziarno"]) == {0, 1}
+    assert podsumowanie["wagi"].tolist() == [19, 19, 35, 35]
 
 
 def test_blad_iris_zgadza_sie_z_pytorchem():
@@ -93,6 +120,18 @@ def test_prog_zalicza_dokladnie_90_procent():
     siec, zadanie = Siec([4, 8, 3]), Iris()
     zadanie.y_test = torch.tensor([0] * 27 + [1] * 3)
     assert zadanie.trafnosc(siec, torch.zeros(1, siec.liczba_wag))[1] >= 0.9
+
+
+def test_wykres_powstaje_gdy_nikt_nie_rozwiazal_zadania(tmp_path):
+    config = {
+        "zadanie": "xor", "siec": [2, 1, 1], "budzet": 100, "powtorzenia": 2,
+        "zapis_co": 50, "metody": {"adam": None, "ga": None},
+    }
+    wyniki, _, _ = uruchom(config)
+    podsumowanie = podsumuj(wyniki, prog=1.0)
+    assert podsumowanie["ewaluacje_do_rozwiazania"].isna().all()
+    wykres_bledu(wyniki, podsumowanie, "test", tmp_path / "blad.png")
+    assert (tmp_path / "blad.png").exists()
 
 
 def test_walidacja_wybiera_najlepszy_probny_egzamin():
@@ -130,8 +169,14 @@ def test_nowe_punkty_nie_powtarzaja_danych():
 
 @pytest.mark.parametrize("metoda", METODY)
 @pytest.mark.parametrize(
-    "nazwa, warstwy, prog", [("xor", [2, 4, 1], 1.0), ("ksiezyce", [2, 8, 1], 0.9), ("iris", [4, 8, 3], 0.85),
-     ("wine", [13, 8, 3], 0.8), ("cancer", [30, 8, 2], 0.85)]
+    "nazwa, warstwy, prog",
+    [
+        ("xor", [2, 4, 1], 1.0),
+        ("ksiezyce", [2, 8, 1], 0.9),
+        ("iris", [4, 8, 3], 0.85),
+        ("wine", [13, 8, 3], 0.8),
+        ("cancer", [30, 8, 2], 0.85),
+    ],
 )
 def test_metoda_rozwiazuje_zadanie_w_budzecie(metoda, nazwa, warstwy, prog):
     siec, zadanie = Siec(warstwy), ZADANIA[nazwa]()

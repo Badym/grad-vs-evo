@@ -13,9 +13,9 @@ from src.siec import Siec
 from src.zadania import ZADANIA
 
 
-def uruchom(config):
+def uruchom(config, ziarna=None):
     """Zwraca tabelę z przebiegiem uczenia, wagi do mapy (z pierwszego powtórzenia)
-    i końcowe wagi każdego powtórzenia."""
+    i końcowe wagi każdego powtórzenia. Z podanymi `ziarna` liczy tylko je, po cichu."""
     torch.set_num_threads(1)  # przy tak małych sieciach jeden wątek jest najszybszy
     rodzaj_zadania = ZADANIA[config["zadanie"]]
     siec = Siec(config["siec"])
@@ -28,7 +28,7 @@ def uruchom(config):
         for _ in METODY[metoda](siec, rodzaj_zadania(), 500, torch.Generator()):
             pass
 
-        for ziarno in range(config["powtorzenia"]):
+        for ziarno in ziarna or range(config["powtorzenia"]):
             zadanie = rodzaj_zadania(ziarno)
             generator = torch.Generator().manual_seed(ziarno)
             przebieg = METODY[metoda](
@@ -54,7 +54,8 @@ def uruchom(config):
                     if ziarno == 0 and ewaluacje in config.get("mapa", []):
                         wagi_do_mapy[metoda, ewaluacje] = wagi.clone()
                     start = time.perf_counter()
-        print(f"  {metoda}: gotowe ({config['powtorzenia']} powtórzeń)")
+        if ziarna is None:
+            print(f"  {metoda}: gotowe ({config['powtorzenia']} powtórzeń)")
 
     kolumny = [
         "metoda", "ziarno", "ewaluacje", "blad", "blad_wal", "trafnosc_ucz", "trafnosc",
@@ -77,11 +78,16 @@ def podsumuj(wyniki, prog=1.0):
         wybrane = koniec
         if walidacja:
             wybrane = dane.loc[dane.groupby("ziarno")["blad_wal"].idxmin()]
+        # Powtórzenie, które nie doszło do progu, liczy się jako nieskończenie długie.
         momenty = moment_rozwiazania(dane, prog)
+        momenty = momenty.reindex(koniec.index).fillna(float("inf"))
+        do_rozwiazania = momenty.median()
         linia = {
             "metoda": metoda,
             "rozwiazane": f"{(wybrane['trafnosc'] >= prog).sum()}/{len(wybrane)}",
-            "ewaluacje_do_rozwiazania": momenty.median(),
+            "ewaluacje_do_rozwiazania": (
+                do_rozwiazania if do_rozwiazania < float("inf") else float("nan")
+            ),
             "trafnosc": wybrane["trafnosc"].median(),
             "trafnosc_min": wybrane["trafnosc"].min(),
             "blad_koncowy": wybrane["blad"].median(),
@@ -100,7 +106,7 @@ def ma_walidacje(wyniki):
 
 
 def moment_rozwiazania(dane, prog):
-    """Pierwszy zapis, w którym każde powtórzenie osiągnęło próg."""
+    """Dla każdego powtórzenia: pierwszy zapis, w którym osiągnęło próg."""
     return dane[dane["trafnosc"] >= prog].groupby("ziarno")["ewaluacje"].min()
 
 

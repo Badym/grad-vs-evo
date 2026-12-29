@@ -1,6 +1,7 @@
 """Lista zadań. Nowe zadanie: nowy plik i jedna linia tutaj."""
 
 from src.zadania.cancer import Cancer
+from src.zadania.cyfry import Cyfry
 from src.zadania.iris import Iris
 from src.zadania.ksiezyce import Ksiezyce
 from src.zadania.wine import Wine
@@ -12,4 +13,5 @@ ZADANIA = {
     "iris": Iris,
     "wine": Wine,
     "cancer": Cancer,
+    "cyfry": Cyfry,
 }

@@ -19,7 +19,7 @@ Porównuje dwa sposoby uczenia sieci neuronowych:
 | E2 | [Iris](porownania/e2_iris/README.md) | jakość i czas na małych sieciach | **gotowe** |
 | E2 | [Wine](porownania/e2_wine/README.md) | jakość i czas na małych sieciach | **gotowe** |
 | E2 | [Breast Cancer](porownania/e2_cancer/README.md) | jakość i czas na małych sieciach | **gotowe** |
-| E3 | skalowalność | kiedy ewolucja przestaje dawać radę | planowane |
+| E3 | [Skalowalność](porownania/e3_skalowalnosc/README.md) | odręczne cyfry, sieć od 160 do 38 410 wag | **gotowe** |
 | E4 | MNIST lub Fashion-MNIST | granice możliwości neuroewolucji | planowane |
 | E5 | sieć z funkcją skokową | co, gdy gradientu nie da się policzyć | planowane |
 
@@ -32,7 +32,7 @@ Każde porównanie ma własny folder w `porownania/` z ustawieniami, wykresem i 
 
 ## Status
 
-Gotowe są porównania na małych zadaniach (E2 oraz XOR i dwa księżyce z E1) i interfejs. Zakres kolejnych do ustalenia z promotorem.
+Gotowe są porównania na małych zadaniach (E2 oraz XOR i dwa księżyce z E1), skalowalność (E3) i interfejs. Zakres kolejnych do ustalenia z promotorem.
 
 ## Uruchomienie
 
@@ -45,4 +45,4 @@ uv run streamlit run app.py    # interfejs w przeglądarce
 uv run pytest                  # testy
 ```
 
-Interfejs pokazuje wszystkie gotowe porównania i pozwala uczyć sieć na żywo, z wybranym zadaniem, wielkością sieci i budżetem.
+Interfejs pokazuje wszystkie gotowe porównania i pozwala uczyć sieć na żywo, z wybranym zadaniem, wielkością sieci i budżetem. Nauczone sieci zapisują się w folderze `checkpoints/` i wracają po ponownym otwarciu strony.

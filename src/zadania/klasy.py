@@ -12,6 +12,8 @@ class ZadanieKlasy:
     - test to prawdziwy egzamin i nie wpływa na żadną decyzję.
     """
 
+    SKALA = None  # np. 16 dla obrazków: wtedy cechy są tylko dzielone przez tę liczbę
+
     def __init__(self, x, y, ziarno):
         generator = torch.Generator().manual_seed(20_000 + ziarno)
         numery = {"nauka": [], "walidacja": [], "test": []}
@@ -29,6 +31,9 @@ class ZadanieKlasy:
         self.surowe = x
         self.srednia = x[self.numery["nauka"]].mean(dim=0)
         self.rozrzut = x[self.numery["nauka"]].std(dim=0)
+        if self.SKALA:
+            self.srednia = torch.zeros(x.shape[1])
+            self.rozrzut = torch.full((x.shape[1],), float(self.SKALA))
         x = self.standaryzuj(x)
         self.x, self.y = x[self.numery["nauka"]], y[self.numery["nauka"]]
         self.x_wal, self.y_wal = x[self.numery["walidacja"]], y[self.numery["walidacja"]]
