@@ -16,7 +16,8 @@ Porównuje dwa sposoby uczenia sieci neuronowych:
 | E1 | [XOR](porownania/e1_xor/README.md) | czy metody działają | **gotowe** |
 | E1 | [Dwa księżyce](porownania/e1_ksiezyce/README.md) | jak sieć dzieli punkty | **gotowe** |
 | E1 | parzystość N bitów | czy metody działają | planowane |
-| E2 | Iris, Wine, Breast Cancer | jakość i czas na małych sieciach | planowane |
+| E2 | [Iris](porownania/e2_iris/README.md) | jakość i czas na małych sieciach | **gotowe** |
+| E2 | Wine, Breast Cancer | jakość i czas na małych sieciach | planowane |
 | E3 | skalowalność | kiedy ewolucja przestaje dawać radę | planowane |
 | E4 | MNIST lub Fashion-MNIST | granice możliwości neuroewolucji | planowane |
 | E5 | sieć z funkcją skokową | co, gdy gradientu nie da się policzyć | planowane |
@@ -30,7 +31,7 @@ Każde porównanie ma własny folder w `porownania/` z ustawieniami, wykresem i 
 
 ## Status
 
-Działają dwa pierwsze porównania (XOR, dwa księżyce). Zakres kolejnych do ustalenia z promotorem.
+Działają trzy pierwsze porównania (XOR, dwa księżyce, Iris) i interfejs. Zakres kolejnych do ustalenia z promotorem.
 
 ## Uruchomienie
 
@@ -39,5 +40,8 @@ Potrzebne jest [uv](https://docs.astral.sh/uv/), które samo pobierze Pythona 3.
 ```
 uv sync                        # instalacja
 uv run python run.py e1_xor    # jedno porównanie (nazwa folderu z porownania/)
+uv run streamlit run app.py    # interfejs w przeglądarce
 uv run pytest                  # testy
 ```
+
+Interfejs pokazuje wszystkie gotowe porównania i pozwala uczyć sieć na żywo, z wybranym zadaniem, wielkością sieci i budżetem.

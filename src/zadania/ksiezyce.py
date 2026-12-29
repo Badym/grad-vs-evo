@@ -19,6 +19,10 @@ class Ksiezyce(ZadanieTakNie):
             *_wylosuj(ILE_UCZACYCH, generator), *_wylosuj(ILE_TESTOWYCH, generator)
         )
 
+    def nowe_punkty(self, ile, ziarno):
+        # Ziarna od miliona w górę nie są używane przy uczeniu ani w teście.
+        return _wylosuj(ile, torch.Generator().manual_seed(1_000_000 + ziarno))
+
 
 def _wylosuj(ile, generator):
     kat = torch.rand(ile, generator=generator) * math.pi

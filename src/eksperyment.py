@@ -14,12 +14,14 @@ from src.zadania import ZADANIA
 
 
 def uruchom(config):
-    """Zwraca tabelę z przebiegiem uczenia i wagi z pierwszego powtórzenia do mapy."""
+    """Zwraca tabelę z przebiegiem uczenia, wagi do mapy (z pierwszego powtórzenia)
+    i końcowe wagi każdego powtórzenia."""
     torch.set_num_threads(1)  # przy tak małych sieciach jeden wątek jest najszybszy
     rodzaj_zadania = ZADANIA[config["zadanie"]]
     siec = Siec(config["siec"])
     wiersze = []
     wagi_do_mapy = {}
+    wagi_koncowe = {}
 
     for metoda, ustawienia in config["metody"].items():
         # Rozgrzewka: pierwsze użycie PyTorcha jest wolne i psułoby pomiar czasu.
@@ -33,47 +35,68 @@ def uruchom(config):
                 siec, zadanie, config["budzet"], generator, **(ustawienia or {})
             )
             czas = 0.0
+            najlepszy_blad = float("inf")
             start = time.perf_counter()
             for ewaluacje, blad, wagi in przebieg:
                 if ewaluacje % config["zapis_co"] == 0:
                     # Sprawdzanie i zapis nie wliczają się do czasu uczenia.
                     czas += time.perf_counter() - start
                     ucz, test = zadanie.trafnosc(siec, wagi)
+                    blad_wal = zadanie.blad_walidacji(siec, wagi)
                     wiersze.append(
-                        (metoda, ziarno, ewaluacje, blad.item(), ucz, test, czas)
+                        (metoda, ziarno, ewaluacje, blad.item(), blad_wal, ucz, test, czas)
                     )
+                    # Zostaje sieć z najlepszego próbnego egzaminu,
+                    # a gdy zadanie go nie ma (nan), sieć z końca uczenia.
+                    if not blad_wal >= najlepszy_blad:
+                        najlepszy_blad = blad_wal
+                        wagi_koncowe[metoda, ziarno] = wagi.clone()
                     if ziarno == 0 and ewaluacje in config.get("mapa", []):
                         wagi_do_mapy[metoda, ewaluacje] = wagi.clone()
                     start = time.perf_counter()
         print(f"  {metoda}: gotowe ({config['powtorzenia']} powtórzeń)")
 
     kolumny = [
-        "metoda", "ziarno", "ewaluacje", "blad", "trafnosc_ucz", "trafnosc", "czas_s",
+        "metoda", "ziarno", "ewaluacje", "blad", "blad_wal", "trafnosc_ucz", "trafnosc",
+        "czas_s",
     ]
-    return pd.DataFrame(wiersze, columns=kolumny), wagi_do_mapy
+    return pd.DataFrame(wiersze, columns=kolumny), wagi_do_mapy, wagi_koncowe
 
 
 def podsumuj(wyniki, prog=1.0):
     """Jedna linia na metodę: ile razy się udało, jak szybko, z jakim wynikiem.
 
     Zadanie jest rozwiązane, gdy trafność na danych testowych osiąga `prog`.
+    Gdy jest walidacja, liczy się sieć z najlepszego próbnego egzaminu,
+    a gdy jej nie ma, sieć z końca uczenia.
     """
     linie = []
     for metoda, dane in wyniki.groupby("metoda", sort=False):
         koniec = dane.groupby("ziarno").last()
+        walidacja = ma_walidacje(dane)
+        wybrane = koniec
+        if walidacja:
+            wybrane = dane.loc[dane.groupby("ziarno")["blad_wal"].idxmin()]
         momenty = moment_rozwiazania(dane, prog)
-        linie.append(
-            {
-                "metoda": metoda,
-                "rozwiazane": f"{(koniec['trafnosc'] >= prog).sum()}/{len(koniec)}",
-                "ewaluacje_do_rozwiazania": momenty.median(),
-                "trafnosc": koniec["trafnosc"].median(),
-                "trafnosc_min": koniec["trafnosc"].min(),
-                "blad_koncowy": koniec["blad"].median(),
-                "czas_s": koniec["czas_s"].median(),
-            }
-        )
+        linia = {
+            "metoda": metoda,
+            "rozwiazane": f"{(wybrane['trafnosc'] >= prog).sum()}/{len(wybrane)}",
+            "ewaluacje_do_rozwiazania": momenty.median(),
+            "trafnosc": wybrane["trafnosc"].median(),
+            "trafnosc_min": wybrane["trafnosc"].min(),
+            "blad_koncowy": wybrane["blad"].median(),
+            "czas_s": koniec["czas_s"].median(),
+        }
+        if walidacja:
+            linia["trafnosc_srednia"] = wybrane["trafnosc"].mean()
+            linia["ewaluacje_wybrane"] = wybrane["ewaluacje"].median()
+            linia["trafnosc_srednia_bez_walidacji"] = koniec["trafnosc"].mean()
+        linie.append(linia)
     return pd.DataFrame(linie)
+
+
+def ma_walidacje(wyniki):
+    return "blad_wal" in wyniki and wyniki["blad_wal"].notna().any()
 
 
 def moment_rozwiazania(dane, prog):

@@ -3,9 +3,11 @@
 import pytest
 import torch
 
+from src.eksperyment import uruchom
 from src.metody import METODY
 from src.siec import Siec
 from src.zadania import ZADANIA
+from src.zadania.iris import Iris
 from src.zadania.ksiezyce import Ksiezyce
 from src.zadania.xor import Xor
 
@@ -56,9 +58,56 @@ def test_ksiezyce_maja_osobne_dane_testowe():
     assert not torch.equal(zadanie.x, Ksiezyce(1).x)
 
 
+def test_iris_jest_dzielony_rowno_i_bez_powtorzen():
+    zadanie = Iris(5)
+    numery = torch.cat(list(zadanie.numery.values()))
+    assert sorted(numery.tolist()) == list(range(150))
+    for y, ile in ((zadanie.y, 30), (zadanie.y_wal, 10), (zadanie.y_test, 10)):
+        assert y.bincount().tolist() == [ile] * 3
+    assert torch.allclose(zadanie.x.mean(dim=0), torch.zeros(4), atol=1e-5)
+    assert torch.allclose(zadanie.x.std(dim=0), torch.ones(4), atol=1e-5)
+    assert not torch.equal(Iris(5).numery["test"], Iris(6).numery["test"])
+
+
+def test_blad_iris_zgadza_sie_z_pytorchem():
+    siec, zadanie = Siec([4, 8, 3]), Iris()
+    wyjscia = siec.policz(siec.losowe_wagi(3, generator()), zadanie.x)
+    wzor = [torch.nn.functional.cross_entropy(w, zadanie.y) for w in wyjscia]
+    assert torch.allclose(zadanie.blad(wyjscia), torch.stack(wzor))
+
+
+def test_prog_zalicza_dokladnie_90_procent():
+    # Sieć zawsze odpowiada klasą 0, a 27 z 30 odpowiedzi to właśnie 0.
+    siec, zadanie = Siec([4, 8, 3]), Iris()
+    zadanie.y_test = torch.tensor([0] * 27 + [1] * 3)
+    assert zadanie.trafnosc(siec, torch.zeros(1, siec.liczba_wag))[1] >= 0.9
+
+
+def test_walidacja_wybiera_najlepszy_probny_egzamin():
+    config = {
+        "zadanie": "iris", "siec": [4, 8, 3], "budzet": 1000, "powtorzenia": 2,
+        "zapis_co": 50, "metody": {"adam": None},
+    }
+    wyniki, _, wagi = uruchom(config)
+    for ziarno, dane in wyniki.groupby("ziarno"):
+        wybrany = dane.loc[dane["blad_wal"].idxmin()]
+        zadanie, siec = Iris(ziarno), Siec([4, 8, 3])
+        assert zadanie.blad_walidacji(siec, wagi["adam", ziarno]) == wybrany["blad_wal"]
+        assert zadanie.trafnosc(siec, wagi["adam", ziarno])[1] == wybrany["trafnosc"]
+
+
+def test_nowe_punkty_nie_powtarzaja_danych():
+    zadanie = Ksiezyce()
+    x, y = zadanie.nowe_punkty(100, 0)
+    assert len(x) == len(y) == 100
+    for znane in (zadanie.x, zadanie.x_test):
+        assert not (x[:, None] == znane[None]).all(dim=2).any()
+    assert Xor().nowe_punkty(100, 0) is None
+
+
 @pytest.mark.parametrize("metoda", METODY)
 @pytest.mark.parametrize(
-    "nazwa, warstwy, prog", [("xor", [2, 4, 1], 1.0), ("ksiezyce", [2, 8, 1], 0.9)]
+    "nazwa, warstwy, prog", [("xor", [2, 4, 1], 1.0), ("ksiezyce", [2, 8, 1], 0.9), ("iris", [4, 8, 3], 0.85)]
 )
 def test_metoda_rozwiazuje_zadanie_w_budzecie(metoda, nazwa, warstwy, prog):
     siec, zadanie = Siec(warstwy), ZADANIA[nazwa]()

@@ -5,8 +5,14 @@ from pathlib import Path
 
 import yaml
 
-from src.eksperyment import opis_uruchomienia, podsumuj, uruchom
-from src.wykresy import mapa_podzialu, wykres_bledu, wykres_trafnosci
+from src.eksperyment import ma_walidacje, opis_uruchomienia, podsumuj, uruchom
+from src.wykresy import (
+    mapa_podzialu,
+    wykres_bledu,
+    wykres_pomylek,
+    wykres_trafnosci,
+    wykres_walidacji,
+)
 
 GLOWNY = Path(__file__).parent
 
@@ -22,7 +28,7 @@ def main():
     config = yaml.safe_load((folder / "config.yaml").read_text(encoding="utf-8"))
 
     print(f"Porównanie: {config['tytul']}")
-    wyniki, wagi_do_mapy = uruchom(config)
+    wyniki, wagi_do_mapy, wagi_koncowe = uruchom(config)
     tabela = podsumuj(wyniki, config.get("prog", 1.0))
 
     surowe = GLOWNY / "results" / nazwa
@@ -33,6 +39,9 @@ def main():
     wykres_bledu(wyniki, tabela, config["tytul"], folder / "blad.png")
     if not wyniki["trafnosc"].equals(wyniki["trafnosc_ucz"]):  # są osobne dane testowe
         wykres_trafnosci(wyniki, config["tytul"], folder / "trafnosc.png")
+    if ma_walidacje(wyniki):
+        wykres_walidacji(wyniki, config["tytul"], folder / "walidacja.png")
+        wykres_pomylek(wagi_koncowe, config, folder / "pomylki.png")
     if wagi_do_mapy:
         mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
 

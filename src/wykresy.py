@@ -6,6 +6,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 from matplotlib.ticker import (  # noqa: E402
     FuncFormatter,
     LogFormatterMathtext,
@@ -22,6 +23,10 @@ STYL = {
     "ga": ("Ewolucja (algorytm genetyczny)", "#f47230"),
 }
 GRUPY = [("grupa 0", "#00b894", "o"), ("grupa 1", "#6a4ce2", "^")]
+ZNAKI_KLAS = [("#00b894", "o"), ("#6a4ce2", "^"), ("#f2a600", "s")]
+NIEBIESKI = LinearSegmentedColormap.from_list(
+    "niebieski", ["#ffffff", "#cce3fd", "#6aabf1", "#257de0", "#0f4a96"]
+)
 TEKST, TEKST_CICHY, SIATKA = "#191919", "#666666", "#e4e4e4"
 
 
@@ -46,6 +51,78 @@ def wykres_trafnosci(wyniki, tytul, sciezka):
     os.legend(frameon=False, labelcolor=TEKST, loc="lower right")
     rys.savefig(sciezka)
     plt.close(rys)
+
+
+def wykres_walidacji(wyniki, tytul, sciezka):
+    """Błąd na próbnym egzaminie. Gdy zaczyna rosnąć, sieć się przeucza."""
+    rys, os = _przebieg(wyniki, "blad_wal", tytul)
+    os.set_ylim(bottom=0)
+    os.yaxis.set_major_formatter(FuncFormatter(lambda y, _: f"{y:.1f}".replace(".", ",")))
+    os.set_ylabel("Błąd na danych walidacyjnych", color=TEKST_CICHY)
+    os.legend(frameon=False, labelcolor=TEKST, loc="best")
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+def wykres_pomylek(wagi_koncowe, config, sciezka):
+    """Co sieć odpowiadała dla każdej prawdziwej klasy, razem ze wszystkich powtórzeń."""
+    siec, rodzaj = Siec(config["siec"]), ZADANIA[config["zadanie"]]
+    metody, klasy = list(config["metody"]), rodzaj.KLASY
+    rys, pola = plt.subplots(
+        1, len(metody), figsize=(4.6 * len(metody), 4.4), dpi=160,
+        layout="constrained", squeeze=False,
+    )
+    for pole, metoda in zip(pola[0], metody):
+        ile = np.zeros((len(klasy), len(klasy)))
+        for ziarno in range(config["powtorzenia"]):
+            zadanie = rodzaj(ziarno)
+            wagi = wagi_koncowe[metoda, ziarno]
+            odpowiedzi = zadanie.odpowiedzi(siec, wagi, zadanie.x_test)
+            np.add.at(ile, (zadanie.y_test.numpy(), odpowiedzi.numpy()), 1)
+        udzial = ile / ile.sum(axis=1, keepdims=True)
+        pole.imshow(udzial, cmap=NIEBIESKI, vmin=0, vmax=1)
+        for wiersz, kolumna in np.ndindex(udzial.shape):
+            wartosc = udzial[wiersz, kolumna]
+            pole.text(
+                kolumna, wiersz, f"{wartosc:.1%}".replace(".", ","), ha="center",
+                va="center", color="white" if wartosc > 0.5 else TEKST, fontsize=11,
+            )
+        pole.set_xticks(range(len(klasy)), klasy)
+        pole.set_yticks(range(len(klasy)), klasy)
+        pole.set_xlabel("Odpowiedź sieci", color=TEKST_CICHY)
+        pole.set_ylabel("Prawdziwa klasa", color=TEKST_CICHY)
+        pole.set_title(STYL[metoda][0], fontsize=11, color=TEKST)
+        pole.tick_params(colors=TEKST_CICHY, length=0)
+        pole.spines[:].set_visible(False)
+    rys.suptitle(
+        f"Kogo sieć z kim myli (dane testowe, {config['powtorzenia']} powtórzeń)",
+        x=0.01, ha="left", fontsize=13, fontweight="bold", color=TEKST,
+    )
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+def rysuj_pomylki(pole, siec, wagi, zadanie):
+    """Dane testowe na dwóch wybranych cechach, z zaznaczonymi pomyłkami sieci."""
+    a, b = zadanie.NA_RYSUNKU
+    nauka, test = zadanie.surowe[zadanie.numery["nauka"]], zadanie.surowe[zadanie.numery["test"]]
+    pole.scatter(nauka[:, a], nauka[:, b], s=14, color=SIATKA, label="dane do nauki")
+    for numer, (nazwa, (kolor, znak)) in enumerate(zip(zadanie.KLASY, ZNAKI_KLAS)):
+        swoje = test[zadanie.y_test == numer]
+        pole.scatter(
+            swoje[:, a], swoje[:, b], s=44, color=kolor, marker=znak,
+            edgecolors="white", linewidths=0.6, label=nazwa,
+        )
+    zle = zadanie.odpowiedzi(siec, wagi, zadanie.x_test) != zadanie.y_test
+    pole.scatter(
+        test[zle, a], test[zle, b], s=150, facecolors="none",
+        edgecolors="#dc3c3d", linewidths=1.6,
+    )
+    pole.set_xlabel(zadanie.CECHY[a], color=TEKST_CICHY, fontsize=9)
+    pole.set_ylabel(zadanie.CECHY[b], color=TEKST_CICHY, fontsize=9)
+    pole.tick_params(colors=TEKST_CICHY, length=0, labelsize=8)
+    pole.spines[:].set_color(SIATKA)
+    pole.legend(frameon=False, fontsize=8, labelcolor=TEKST, loc="upper left")
 
 
 def _przebieg(wyniki, kolumna, tytul, podsumowanie=None):
@@ -92,6 +169,35 @@ def _przebieg(wyniki, kolumna, tytul, podsumowanie=None):
     return rys, os
 
 
+def rysuj_podzial(pole, siec, wagi, zadanie, wielkosc_punktu=16, dane=None):
+    """Jeden obrazek: tło to odpowiedź sieci, czarna linia to granica, znaki to dane.
+
+    Domyślnie pokazuje dane uczące; w `dane` można podać inne punkty (x, y).
+    """
+    x, y = dane or (zadanie.x, zadanie.y)
+    wszystkie = torch.cat([zadanie.x, x])
+    lewy, dolny = (wszystkie.min(dim=0).values - 0.3).tolist()
+    prawy, gorny = (wszystkie.max(dim=0).values + 0.3).tolist()
+    os_x, os_y = torch.linspace(lewy, prawy, 200), torch.linspace(dolny, gorny, 200)
+    siatka = torch.cartesian_prod(os_y, os_x).flip(1)  # kolumny: x, y
+    wynik = siec.policz(wagi, siatka).reshape(200, 200)
+
+    pole.contourf(
+        os_x, os_y, wynik, levels=[-np.inf, 0, np.inf],
+        colors=[GRUPY[0][1], GRUPY[1][1]], alpha=0.16,
+    )
+    if wynik.min() < 0 < wynik.max():  # inaczej sieć wszędzie odpowiada tak samo
+        pole.contour(os_x, os_y, wynik, levels=[0], colors=[TEKST], linewidths=1.5)
+    for numer, (nazwa, kolor, znak) in enumerate(GRUPY):
+        punkty = x[y[:, 0] == numer]
+        pole.scatter(
+            punkty[:, 0], punkty[:, 1], s=wielkosc_punktu, color=kolor, marker=znak,
+            edgecolors="white", linewidths=0.4, label=nazwa,
+        )
+    pole.set(xticks=[], yticks=[])
+    pole.spines[:].set_color(SIATKA)
+
+
 def mapa_podzialu(wagi_do_mapy, config, sciezka):
     """Jak sieć dzieli płaszczyznę na dwie grupy w kolejnych momentach uczenia.
 
@@ -101,11 +207,6 @@ def mapa_podzialu(wagi_do_mapy, config, sciezka):
     zadanie = ZADANIA[config["zadanie"]](0)
     metody, momenty = list(config["metody"]), config["mapa"]
 
-    lewy, dolny = (zadanie.x.min(dim=0).values - 0.3).tolist()
-    prawy, gorny = (zadanie.x.max(dim=0).values + 0.3).tolist()
-    os_x, os_y = torch.linspace(lewy, prawy, 200), torch.linspace(dolny, gorny, 200)
-    siatka = torch.cartesian_prod(os_y, os_x).flip(1)  # kolumny: x, y
-
     rys, pola = plt.subplots(
         len(metody), len(momenty), figsize=(2.6 * len(momenty), 2.5 * len(metody) + 0.9),
         dpi=160, layout="constrained", squeeze=False, sharex=True, sharey=True,
@@ -113,23 +214,10 @@ def mapa_podzialu(wagi_do_mapy, config, sciezka):
     for wiersz, metoda in zip(pola, metody):
         for pole, moment in zip(wiersz, momenty):
             wagi = wagi_do_mapy[metoda, moment]
-            wynik = siec.policz(wagi, siatka).reshape(200, 200)
-            pole.contourf(
-                os_x, os_y, wynik, levels=[-np.inf, 0, np.inf],
-                colors=[GRUPY[0][1], GRUPY[1][1]], alpha=0.16,
-            )
-            pole.contour(os_x, os_y, wynik, levels=[0], colors=[TEKST], linewidths=1.5)
-            for numer, (nazwa, kolor, znak) in enumerate(GRUPY):
-                punkty = zadanie.x[zadanie.y[:, 0] == numer]
-                pole.scatter(
-                    punkty[:, 0], punkty[:, 1], s=16, color=kolor, marker=znak,
-                    edgecolors="white", linewidths=0.4, label=nazwa,
-                )
+            rysuj_podzial(pole, siec, wagi, zadanie)
             _, test = zadanie.trafnosc(siec, wagi)
             opis = f"{moment} ewaluacji: {test:.1%}".replace(".", ",")
             pole.set_title(opis, fontsize=9.5, color=TEKST)
-            pole.set(xticks=[], yticks=[])
-            pole.spines[:].set_color(SIATKA)
         wiersz[0].set_ylabel(STYL[metoda][0].replace(" (", "\n("), color=TEKST)
 
     rys.suptitle(

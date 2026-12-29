@@ -22,7 +22,7 @@ Wyjątek: NEAT sam buduje sieć, więc korzysta z tego samego zadania i budżetu
 grad-vs-evo/
 ├── README.md             opis projektu i tabela wszystkich porównań
 ├── run.py                uruchamia jedno porównanie
-├── app.py                interfejs w przeglądarce (na końcu)
+├── app.py                interfejs w przeglądarce
 │
 ├── porownania/           jedno porównanie = jeden folder
 │   ├── e1_xor/
@@ -31,7 +31,9 @@ grad-vs-evo/
 │   │   ├── podsumowanie.csv
 │   │   ├── blad.png      błąd w trakcie uczenia
 │   │   ├── trafnosc.png  trafność na danych testowych
-│   │   └── mapa.png      podział punktów (tylko zadania na płaszczyźnie)
+│   │   ├── mapa.png      podział punktów (tylko zadania na płaszczyźnie)
+│   │   ├── walidacja.png próbny egzamin (tylko zadania z walidacją)
+│   │   └── pomylki.png   która klasa z którą się myli
 │   ├── e1_ksiezyce/
 │   ├── e2_iris/
 │   └── ...
@@ -39,6 +41,7 @@ grad-vs-evo/
 ├── src/
 │   ├── siec.py           wspólna sieć
 │   ├── eksperyment.py    powtórzenia, budżet, zapis wyników
+│   ├── na_zywo.py        uczenie krok po kroku dla interfejsu
 │   ├── wykresy.py        wszystkie wykresy w jednym stylu
 │   ├── statystyka.py     testy statystyczne
 │   ├── zadania/          xor.py, ksiezyce.py, iris.py, ...
@@ -88,10 +91,14 @@ XOR to test programu, a nie dowód w pracy: jest za łatwy i nie ma zbioru testo
 
 ## Interfejs
 
-Strona uruchamiana lokalnie w przeglądarce (Streamlit), z dwiema zakładkami:
+Strona uruchamiana lokalnie w przeglądarce (Streamlit): `uv run streamlit run app.py`. Zakładki:
 
-- **Wyniki** – wybór porównania z listy, wykres, tabela i wniosek.
-- **Na żywo** – wybór zadania, metod, wielkości sieci i budżetu, przycisk Start i wykres rysowany w trakcie uczenia. Przy XOR i księżycach także obrazek, jak sieć dzieli płaszczyznę.
+- **Przegląd** – jedna tabela ze wszystkimi porównaniami.
+- **Wyniki** – wybór porównania z listy, wykresy, tabela i wniosek.
+- **Na żywo** – wybór zadania, metod, wielkości sieci i budżetu, przycisk Start i wykres rysowany w trakcie uczenia. Przy XOR i księżycach także obrazek, jak sieć dzieli płaszczyznę. Po uczeniu można sprawdzić sieć na nowych punktach albo na własnym przykładzie, np. podać wymiary kwiatka.
+- **Jak to działa** – proste wyjaśnienie obu metod i słowniczek.
+
+Nowy folder w `porownania/` pojawia się w interfejsie sam, gdy ma `config.yaml` i `podsumowanie.csv`. Opis i wniosek są brane z jego README.
 
 Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tylko z `run.py` i zapisanych ustawień, żeby dało się je powtórzyć. Zakładka „Na żywo” służy do pokazywania, np. na obronie.
 
@@ -100,8 +107,8 @@ Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tyl
 - [x] 1. Instalacja, wspólna sieć, XOR uczony Adamem i algorytmem genetycznym
 - [x] 2. Zapis wyników, wykres, pierwszy gotowy folder `e1_xor`
 - [x] 3. Dwa księżyce i obrazek podziału płaszczyzny
-- [ ] 4. Iris, Wine, Breast Cancer z powtórzeniami i równym budżetem
-- [ ] 5. Prosty interfejs: zakładka „Wyniki”
+- [ ] 4. Iris (gotowe), Wine, Breast Cancer z powtórzeniami, walidacją i równym budżetem
+- [x] 5. Interfejs: przegląd, wyniki, uczenie na żywo
 - [ ] 6. SGD, strategia ewolucyjna, NEAT (po rozmowie z promotorem)
 - [ ] 7. Parzystość, skalowalność, MNIST, sieć bez gradientu
-- [ ] 8. Statystyka i zakładka „Na żywo”
+- [ ] 8. Testy statystyczne
