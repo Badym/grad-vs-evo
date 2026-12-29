@@ -2,26 +2,41 @@
 
 Środowisko badawcze do pracy magisterskiej **„Analiza porównawcza metod uczenia sieci neuronowych: gradient a ewolucja”**.
 
-Porównuje dwa sposoby uczenia tych samych sieci neuronowych:
+Porównuje dwa sposoby uczenia sieci neuronowych:
 
 - **gradient** – propagacja wsteczna (SGD, Adam),
 - **ewolucja** – neuroewolucja (algorytm genetyczny, strategia ewolucyjna, NEAT).
 
+**Pytanie badawcze:** czy metody ewolucyjne mogą być alternatywą dla propagacji wstecznej, a jeśli tak – w jakich warunkach?
+
+## Porównania
+
+| Nr | Zadanie | Co sprawdza | Status |
+|----|---------|-------------|--------|
+| E1 | [XOR](porownania/e1_xor/README.md) | czy metody działają | **gotowe** |
+| E1 | dwa księżyce, parzystość N bitów | czy metody działają | planowane |
+| E2 | Iris, Wine, Breast Cancer | jakość i czas na małych sieciach | planowane |
+| E3 | skalowalność | kiedy ewolucja przestaje dawać radę | planowane |
+| E4 | MNIST lub Fashion-MNIST | granice możliwości neuroewolucji | planowane |
+| E5 | sieć z funkcją skokową | co, gdy gradientu nie da się policzyć | planowane |
+
+Każde porównanie ma własny folder w `porownania/` z ustawieniami, wykresem i wnioskiem.
+
+## Dokumentacja
+
+- [Struktura projektu](docs/STRUKTURA.md) – foldery, interfejs, kolejność budowy
+- [Plan pracy](docs/PLAN_PRACY.md) – zakres, harmonogram, zasady porównania, literatura
+
 ## Status
 
-Projekt w przygotowaniu – zakres do ustalenia z promotorem. Plan pracy: [docs/PLAN_PRACY.md](docs/PLAN_PRACY.md).
-
-## Planowana struktura
-
-```
-grad-vs-evo/
-├── docs/      plan i notatki do pracy
-├── configs/   ustawienia eksperymentów (YAML)
-├── src/       kod: sieć, metody gradientowe i ewolucyjne
-├── results/   wyniki eksperymentów (poza repozytorium)
-└── run.py     uruchamianie eksperymentu
-```
+Działa pierwsze porównanie (XOR). Zakres kolejnych do ustalenia z promotorem.
 
 ## Uruchomienie
 
-Do uzupełnienia.
+Potrzebne jest [uv](https://docs.astral.sh/uv/), które samo pobierze Pythona 3.12 i biblioteki.
+
+```
+uv sync                        # instalacja
+uv run python run.py e1_xor    # jedno porównanie
+uv run pytest                  # testy
+```

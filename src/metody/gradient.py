@@ -1,0 +1,17 @@
+"""Uczenie gradientem: propagacja wsteczna i optymalizator Adam."""
+
+import torch
+
+
+def ucz_adamem(siec, zadanie, budzet, generator, krok_uczenia=0.01):
+    wagi = siec.losowe_wagi(1, generator).requires_grad_()
+    adam = torch.optim.Adam([wagi], lr=krok_uczenia)
+
+    for ewaluacje in range(1, budzet + 1):
+        wyjscia = siec.policz(wagi, zadanie.x)  # przejście w przód
+        blad = zadanie.blad(wyjscia)[0]
+        yield ewaluacje, blad.detach(), wyjscia.detach()
+
+        adam.zero_grad()
+        blad.backward()  # propagacja wsteczna: w którą stronę zmienić każdą wagę
+        adam.step()  # poprawienie wszystkich wag naraz

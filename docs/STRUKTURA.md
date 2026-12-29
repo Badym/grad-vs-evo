@@ -1,0 +1,105 @@
+# Struktura projektu
+
+Jak ułożony jest kod i gdzie czego szukać. Harmonogram i zakres badań: [PLAN_PRACY.md](PLAN_PRACY.md).
+
+## Trzy klocki
+
+Każde porównanie składa się z trzech wymiennych części:
+
+| Klocek | Co to jest | Przykłady |
+|--------|------------|-----------|
+| **Zadanie** | czego sieć ma się nauczyć | XOR, Iris, MNIST |
+| **Sieć** | co jest uczone (wspólna dla porównywanych metod) | 2-4-1, 4-8-3 |
+| **Metoda** | jak jest uczone | Adam, SGD, GA, ES |
+
+Nowe zadanie albo nowa metoda to jeden nowy plik. Reszty kodu się nie rusza.
+
+Wyjątek: NEAT sam buduje sieć, więc korzysta z tego samego zadania i budżetu, ale nie z tej samej architektury.
+
+## Foldery
+
+```
+grad-vs-evo/
+├── README.md             opis projektu i tabela wszystkich porównań
+├── run.py                uruchamia jedno porównanie
+├── app.py                interfejs w przeglądarce (na końcu)
+│
+├── porownania/           jedno porównanie = jeden folder
+│   ├── e1_xor/
+│   │   ├── config.yaml   ustawienia
+│   │   ├── README.md     pytanie, wykres, wniosek
+│   │   ├── podsumowanie.csv
+│   │   └── wykres.png
+│   ├── e1_ksiezyce/
+│   ├── e2_iris/
+│   └── ...
+│
+├── src/
+│   ├── siec.py           wspólna sieć
+│   ├── eksperyment.py    powtórzenia, budżet, zapis wyników
+│   ├── wykresy.py        wszystkie wykresy w jednym stylu
+│   ├── statystyka.py     testy statystyczne
+│   ├── zadania/          xor.py, ksiezyce.py, iris.py, ...
+│   └── metody/           gradient.py, genetyczny.py, strategia.py, neat.py
+│
+├── tests/                sprawdzenie, czy kod działa
+├── results/              surowe wyniki CSV (poza repozytorium)
+└── docs/                 plan i notatki do pracy
+```
+
+## Opis porównania
+
+Każdy folder w `porownania/` ma README w tym samym układzie:
+
+1. **Pytanie** – co sprawdzam
+2. **Ustawienia** – sieć, metody, budżet, liczba powtórzeń
+3. **Wynik** – wykres i tabela
+4. **Wniosek** – dwa, trzy zdania
+5. **Jak powtórzyć** – komenda do uruchomienia
+
+## Lista porównań
+
+| Folder | Zadanie | Po co |
+|--------|---------|-------|
+| `e1_xor` | XOR | czy obie metody w ogóle działają |
+| `e1_ksiezyce` | dwa księżyce (punkty na płaszczyźnie) | widać na obrazku, jak sieć dzieli punkty |
+| `e1_parzystosc` | parzystość N bitów | XOR w trudniejszej wersji |
+| `e2_iris`, `e2_wine`, `e2_cancer` | małe zbiory danych | jakość i czas na małych sieciach |
+| `e3_skalowalnosc` | to samo zadanie, coraz większa sieć | kiedy ewolucja przestaje dawać radę |
+| `e4_mnist` | rozpoznawanie cyfr | granice możliwości neuroewolucji |
+| `e5_bez_gradientu` | sieć z funkcją skokową | co, gdy gradientu nie da się policzyć |
+
+## Dlaczego zaczynam od XOR
+
+- Ma 4 przykłady, więc liczy się bardzo szybko i łatwo znaleźć błąd w kodzie.
+- Sieć bez warstwy ukrytej go nie rozwiąże, więc wynik pokazuje, że uczenie działa.
+- Jest klasycznym testem w literaturze, także w pracy o NEAT (Stanley, Miikkulainen 2002).
+
+XOR to test programu, a nie dowód w pracy: jest za łatwy i nie ma zbioru testowego.
+
+| Inny kandydat na start | Dlaczego nie jako pierwszy |
+|------------------------|----------------------------|
+| AND, OR | za łatwe, wystarczy sieć bez warstwy ukrytej |
+| dwa księżyce | dobre i efektowne, dlatego są zaraz po XOR |
+| Iris | dochodzi podział danych i skalowanie, więc trudniej znaleźć błąd |
+| MNIST | za duży, każda próba trwa dłużej |
+
+## Interfejs
+
+Strona uruchamiana lokalnie w przeglądarce (Streamlit), z dwiema zakładkami:
+
+- **Wyniki** – wybór porównania z listy, wykres, tabela i wniosek.
+- **Na żywo** – wybór zadania, metod, wielkości sieci i budżetu, przycisk Start i wykres rysowany w trakcie uczenia. Przy XOR i księżycach także obrazek, jak sieć dzieli płaszczyznę.
+
+Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tylko z `run.py` i zapisanych ustawień, żeby dało się je powtórzyć. Zakładka „Na żywo” służy do pokazywania, np. na obronie.
+
+## Kolejność budowy
+
+- [x] 1. Instalacja, wspólna sieć, XOR uczony Adamem i algorytmem genetycznym
+- [x] 2. Zapis wyników, wykres, pierwszy gotowy folder `e1_xor`
+- [ ] 3. Dwa księżyce i obrazek podziału płaszczyzny
+- [ ] 4. Iris, Wine, Breast Cancer z powtórzeniami i równym budżetem
+- [ ] 5. Prosty interfejs: zakładka „Wyniki”
+- [ ] 6. SGD, strategia ewolucyjna, NEAT (po rozmowie z promotorem)
+- [ ] 7. Parzystość, skalowalność, MNIST, sieć bez gradientu
+- [ ] 8. Statystyka i zakładka „Na żywo”
