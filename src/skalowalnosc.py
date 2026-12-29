@@ -1,6 +1,6 @@
-"""Skalowalność: to samo zadanie, coraz większa sieć.
+"""Porównania ze strojeniem: jedna sieć albo to samo zadanie i coraz większa sieć.
 
-Dla każdej wielkości sieci:
+Dla każdej sieci:
 1. strojenie: każda metoda dostaje tyle samo prób dobrania ustawień,
    a o wyborze decyduje walidacja (na innych ziarnach niż właściwe porównanie),
 2. właściwe porównanie z najlepszymi ustawieniami,
@@ -24,6 +24,20 @@ PROCESY = 5  # ile powtórzeń liczyć naraz (każde na jednym rdzeniu)
 def uruchom_skalowalnosc(config):
     """Zwraca przebiegi uczenia, tabelę strojenia i podsumowanie."""
     sieci = {ukryte: warstwy(config, ukryte) for ukryte in config["ukryte"]}
+    wyniki, strojenie, podsumowanie, _, _ = _policz(config, sieci)
+    return wyniki, strojenie, podsumowanie
+
+
+def uruchom_strojone(config):
+    """To samo dla jednej sieci. Zwraca też wybrane ustawienia i końcowe wagi."""
+    *tabele, wybrane, wagi_koncowe = _policz(config, {0: config["siec"]})
+    wyniki, strojenie, podsumowanie = (t.drop(columns="ukryte") for t in tabele)
+    metody = {metoda: wybrane[0, metoda] for metoda in config["strojenie"]["metody"]}
+    wagi_koncowe = {(m, z): wagi for (_, m, z), wagi in wagi_koncowe.items()}
+    return wyniki, strojenie, podsumowanie, metody, wagi_koncowe
+
+
+def _policz(config, sieci):
     with ProcessPoolExecutor(PROCESY) as pula:
         strojenie = _strojenie(pula, config, sieci)
         print("  strojenie: gotowe")
@@ -34,12 +48,17 @@ def uruchom_skalowalnosc(config):
             for metoda in config["strojenie"]["metody"]
             for ziarno in range(config["powtorzenia"])
         ]
-        wyniki = pd.concat(pula.map(_jedno_uczenie, prace), ignore_index=True)
+        przebiegi, wagi_koncowe = [], {}
+        for (_, ukryte, *_), (przebieg, wagi) in zip(prace, pula.map(_jedno_uczenie, prace)):
+            przebiegi.append(przebieg)
+            for (metoda, ziarno), w in wagi.items():
+                wagi_koncowe[ukryte, metoda, ziarno] = torch.from_numpy(w)
+        wyniki = pd.concat(przebiegi, ignore_index=True)
         print("  porównanie: gotowe")
 
     linie = []
     for ukryte, dane in wyniki.groupby("ukryte"):
-        siec = Siec(sieci[ukryte])
+        siec = Siec(sieci[ukryte], config.get("aktywacja", "tanh"))
         tabela = podsumuj(dane, config["prog"])
         tabela["czas_s"] = [
             _zmierz_czas(config, siec, metoda, wybrane[ukryte, metoda])
@@ -49,7 +68,8 @@ def uruchom_skalowalnosc(config):
         tabela.insert(2, "wagi", siec.liczba_wag)
         linie.append(tabela)
     print("  pomiar czasu: gotowe")
-    return wyniki, strojenie, pd.concat(linie, ignore_index=True)
+    podsumowanie = pd.concat(linie, ignore_index=True)
+    return wyniki, strojenie, podsumowanie, wybrane, wagi_koncowe
 
 
 def warstwy(config, ukryte):
@@ -66,7 +86,7 @@ def _strojenie(pula, config, sieci):
                 for ziarno in config["strojenie"]["ziarna"]:
                     prace.append((config, ukryte, siec, metoda, {nazwa: wartosc}, ziarno))
     linie = []
-    for praca, wynik in zip(prace, pula.map(_jedno_uczenie, prace)):
+    for praca, (wynik, _) in zip(prace, pula.map(_jedno_uczenie, prace)):
         _, ukryte, _, metoda, ustawienia, ziarno = praca
         ((nazwa, wartosc),) = ustawienia.items()
         najlepszy = wynik.loc[wynik["blad_wal"].idxmin()]
@@ -89,20 +109,23 @@ def _najlepsze_ustawienia(strojenie):
 
 def _jedno_uczenie(praca):
     config, ukryte, siec, metoda, ustawienia, ziarno = praca
-    wyniki, _, _ = uruchom(
+    wyniki, _, wagi_koncowe = uruchom(
         {
             "zadanie": config["zadanie"], "siec": siec, "budzet": config["budzet"],
+            "aktywacja": config.get("aktywacja", "tanh"),
             "zapis_co": config["zapis_co"], "metody": {metoda: ustawienia},
         },
         ziarna=[ziarno],
     )
     wyniki.insert(0, "ukryte", ukryte)
-    return wyniki
+    # Zwykłe tablice, bo tensorów nie da się bezpiecznie przekazać między procesami.
+    return wyniki, {klucz: wagi.numpy() for klucz, wagi in wagi_koncowe.items()}
 
 
-def _zmierz_czas(config, siec, metoda, ustawienia, probka=1000):
+def _zmierz_czas(config, siec, metoda, ustawienia):
     """Mierzy krótki kawałek uczenia i przelicza na cały budżet (w sekundach)."""
     torch.set_num_threads(1)
+    probka = config.get("probka_czasu", 1000)  # ile ewaluacji mierzyć
     zadanie = ZADANIA[config["zadanie"]]()
     czasy = []
     for _ in range(3):  # mediana z trzech, żeby pojedyncze zacięcie nie przeszkadzało

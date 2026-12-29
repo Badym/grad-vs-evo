@@ -11,6 +11,11 @@ class Cyfry(ZadanieKlasy):
     KLASY = [str(cyfra) for cyfra in range(10)]
     CECHY = [f"punkt {w + 1},{k + 1}" for w in range(8) for k in range(8)]
     OBRAZEK = (8, 8)
+    RYSUJ = "Rysuj myszką jedną cyfrę, od 0 do 9."
+    UWAGA = (
+        "Sieci uczyły się na cyfrach pisanych długopisem na papierze, więc na rysunkach "
+        "myszką mogą się mylić częściej niż na danych testowych."
+    )
     SKALA = 16  # jasność punktu ma wartości 0-16, zamieniamy ją na 0-1
 
     def __init__(self, ziarno=0):

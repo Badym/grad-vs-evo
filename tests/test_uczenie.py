@@ -7,7 +7,7 @@ import torch
 from src.eksperyment import podsumuj, uruchom
 from src.metody import METODY
 from src.siec import Siec
-from src.skalowalnosc import uruchom_skalowalnosc
+from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone
 from src.statystyka import porownaj_metody
 from src.wykresy import wykres_bledu
 from src.zadania import ZADANIA
@@ -39,6 +39,48 @@ def test_siec_liczy_tak_samo_jak_pytorch():
             wzor[2].weight.copy_(w[12:16].reshape(4, 1).T)
             wzor[2].bias.copy_(w[16:17])
             assert torch.allclose(siec.policz(wagi, x)[nr], wzor(x), atol=1e-6)
+
+
+def wejsciowe(siec):
+    """Ile pierwszych wag należy do warstwy przed włącznikami."""
+    return siec.warstwy[0] * siec.warstwy[1] + siec.warstwy[1]
+
+
+def test_wlacznik_daje_tylko_dwie_wartosci():
+    siec = Siec([2, 5, 5], "skok")
+    wagi = siec.losowe_wagi(1, generator())
+    # Warstwa wyjściowa przepisuje neurony ukryte bez zmian.
+    wagi[:, wejsciowe(siec) :] = torch.cat([torch.eye(5).flatten(), torch.zeros(5)])
+    wyjscia = siec.policz(wagi, Ksiezyce().x)
+    assert set(wyjscia.unique().tolist()) == {-1.0, 1.0}
+    assert torch.equal(wyjscia, siec.policz(wagi, Ksiezyce().x, zastepczy=True))
+
+
+@pytest.mark.parametrize("zastepczy", [False, True])
+def test_prawdziwy_gradient_nie_przechodzi_przez_wlacznik(zastepczy):
+    siec, zadanie = Siec([2, 8, 1], "skok"), Ksiezyce()
+    wagi = siec.losowe_wagi(1, generator()).requires_grad_()
+    zadanie.blad(siec.policz(wagi, zadanie.x, zastepczy))[0].backward()
+    przed, za = wagi.grad[0].split([wejsciowe(siec), siec.liczba_wag - wejsciowe(siec)])
+    assert za.abs().sum() > 0
+    assert (przed.abs().sum() > 0) == zastepczy
+
+
+def test_wlasny_wzor_na_gradient_zastepczy():
+    # Dla y = a * skok(w * x + b) + c i y > 0: dy/dw = a * (1 - tanh^2(w*x + b)) * x.
+    siec, x = Siec([1, 1, 1], "skok"), torch.tensor([[2.0]])
+    wagi = torch.tensor([[0.3, 0.1, 1.5, 0.2]], requires_grad=True)
+    siec.policz(wagi, x, zastepczy=True).sum().backward()
+    pochodna = 1.5 * (1 - torch.tanh(torch.tensor(0.7)) ** 2)
+    assert torch.allclose(wagi.grad[0], torch.stack([pochodna * 2, pochodna, *torch.ones(2)]))
+
+
+def test_przy_plynnych_neuronach_gradient_zastepczy_to_zwykly_gradient():
+    wyniki = [
+        list(METODY[m](Siec([2, 4, 1]), Xor(), 200, generator()))[-1][2]
+        for m in ("adam", "adam_zastepczy")
+    ]
+    assert torch.equal(*wyniki)
 
 
 def test_blad_jest_maly_dla_dobrych_odpowiedzi():
@@ -106,6 +148,50 @@ def test_strojenie_wybiera_najmniejszy_blad_walidacji():
     assert len(podsumowanie) == 4
     assert set(wyniki["ziarno"]) == {0, 1}
     assert podsumowanie["wagi"].tolist() == [19, 19, 35, 35]
+
+
+def test_strojone_porownanie_zwraca_wagi_zgodne_z_wynikami():
+    config = {
+        "zadanie": "iris", "siec": [4, 6, 5, 3], "budzet": 500, "zapis_co": 50,
+        "powtorzenia": 2, "prog": 0.9,
+        "strojenie": {
+            "ziarna": [100],
+            "metody": {
+                "adam": {"krok_uczenia": [1e-6, 0.01]}, "es": {"krok_uczenia": [1e-6, 0.1]},
+            },
+        },
+    }
+    wyniki, _, podsumowanie, metody, wagi = uruchom_strojone(config)
+    assert metody == {"adam": {"krok_uczenia": 0.01}, "es": {"krok_uczenia": 0.1}}
+    assert podsumowanie["wagi"].tolist() == [83, 83]
+    assert len(wagi) == 4
+    for (metoda, ziarno), w in wagi.items():
+        dane = wyniki[(wyniki["metoda"] == metoda) & (wyniki["ziarno"] == ziarno)]
+        wybrany = dane.loc[dane["blad_wal"].idxmin()]
+        assert Iris(ziarno).trafnosc(Siec([4, 6, 5, 3]), w)[1] == wybrany["trafnosc"]
+
+
+def test_strategia_ewolucyjna_idzie_w_strone_mniejszego_bledu():
+    """Na zwykłej misce (suma kwadratów) musi dojść blisko dna, które jest w punkcie 1."""
+    class Miska:
+        x = None
+
+        def blad(self, wyjscia):
+            return ((wyjscia - 1) ** 2).sum(dim=1)
+
+    siec = Siec([2, 4, 1])
+    siec.policz = lambda wagi, x: wagi  # błąd zależy wprost od wag
+    *_, (ewaluacje, blad, wagi) = METODY["es"](siec, Miska(), 20_000, generator())
+    assert ewaluacje == 20_000
+    assert blad < 0.05
+    assert torch.allclose(wagi, torch.ones_like(wagi), atol=0.15)
+
+
+def test_rysunki_sa_tymi_samymi_danymi_co_w_pracy():
+    zadanie = ZADANIA["rysunki"]()  # przy złym skrócie danych poleci błąd
+    assert zadanie.surowe.shape == (10_000, 784)
+    assert zadanie.y.bincount().tolist() == [600] * 10
+    assert zadanie.x.min() == 0 and zadanie.x.max() == 1
 
 
 def test_blad_iris_zgadza_sie_z_pytorchem():

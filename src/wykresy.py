@@ -22,7 +22,9 @@ from src.zadania import ZADANIA  # noqa: E402
 
 STYL = {
     "adam": ("Gradient (Adam)", "#257de0"),
+    "adam_zastepczy": ("Gradient zastępczy (Adam)", "#a8328f"),
     "ga": ("Ewolucja (algorytm genetyczny)", "#f47230"),
+    "es": ("Strategia ewolucyjna", "#8a6d00"),
 }
 GRUPY = [("grupa 0", "#00b894", "o"), ("grupa 1", "#6a4ce2", "^")]
 ZNAKI_KLAS = [("#00b894", "o"), ("#6a4ce2", "^"), ("#f2a600", "s")]
@@ -68,10 +70,13 @@ def wykres_walidacji(wyniki, tytul, sciezka):
 
 def wykres_pomylek(wagi_koncowe, config, sciezka):
     """Co sieć odpowiadała dla każdej prawdziwej klasy, razem ze wszystkich powtórzeń."""
-    siec, rodzaj = Siec(config["siec"]), ZADANIA[config["zadanie"]]
+    siec = Siec(config["siec"], config.get("aktywacja", "tanh"))
+    rodzaj = ZADANIA[config["zadanie"]]
     metody, klasy = list(config["metody"]), rodzaj.KLASY
+    duzo = len(klasy) > 5  # wtedy krótsze liczby, bez zer i mniejszym drukiem
+    bok = 5.6 if duzo else 4.6
     rys, pola = plt.subplots(
-        1, len(metody), figsize=(4.6 * len(metody), 4.4), dpi=160,
+        1, len(metody), figsize=(bok * len(metody), bok - 0.2), dpi=160,
         layout="constrained", squeeze=False,
     )
     for pole, metoda in zip(pola[0], metody):
@@ -85,11 +90,14 @@ def wykres_pomylek(wagi_koncowe, config, sciezka):
         pole.imshow(udzial, cmap=NIEBIESKI, vmin=0, vmax=1)
         for wiersz, kolumna in np.ndindex(udzial.shape):
             wartosc = udzial[wiersz, kolumna]
+            napis = f"{wartosc:.1%}".replace(".", ",")
+            if duzo:
+                napis = f"{wartosc:.0%}" if wartosc >= 0.01 else ""
             pole.text(
-                kolumna, wiersz, f"{wartosc:.1%}".replace(".", ","), ha="center",
-                va="center", color="white" if wartosc > 0.5 else TEKST, fontsize=11,
+                kolumna, wiersz, napis, ha="center", va="center",
+                color="white" if wartosc > 0.5 else TEKST, fontsize=8 if duzo else 11,
             )
-        pole.set_xticks(range(len(klasy)), klasy)
+        pole.set_xticks(range(len(klasy)), klasy, rotation=45 if duzo else 0)
         pole.set_yticks(range(len(klasy)), klasy)
         pole.set_xlabel("Odpowiedź sieci", color=TEKST_CICHY)
         pole.set_ylabel("Prawdziwa klasa", color=TEKST_CICHY)
@@ -135,7 +143,9 @@ def rysuj_obrazki(rysunek, siec, wagi, zadanie, wiersze=4, kolumny=6):
     numery = torch.linspace(0, len(zadanie.x_test) - 1, ile).long()
     # Wszystkie obrazki są na jednym polu: tak rysuje się dużo szybciej.
     bok_y, bok_x = zadanie.OBRAZEK
-    krok_y, krok_x = bok_y + 4, bok_x + 1.5  # odstęp, a nad obrazkiem miejsce na napis
+    # Odstępy, a nad obrazkiem miejsce na napis.
+    krok_y, krok_x = 1.5 * bok_y, 1.1875 * bok_x
+    druk = 11 if max(map(len, zadanie.KLASY)) < 3 else 8
     pole = rysunek.subplots()
     for nr, numer in enumerate(numery):
         y, x = nr // kolumny * krok_y, nr % kolumny * krok_x
@@ -153,13 +163,32 @@ def rysuj_obrazki(rysunek, siec, wagi, zadanie, wiersze=4, kolumny=6):
             )
         )
         pole.text(
-            x + bok_x / 2, y - 0.5, zadanie.KLASY[odpowiedz] + ("" if dobrze else " ✗"),
-            ha="center", va="bottom", fontsize=11, color=TEKST if dobrze else "#dc3c3d",
+            x + bok_x / 2, y - bok_y / 16, zadanie.KLASY[odpowiedz] + ("" if dobrze else " ✗"),
+            ha="center", va="bottom", fontsize=druk, color=TEKST if dobrze else "#dc3c3d",
             fontweight="normal" if dobrze else "bold",
         )
-    pole.set_xlim(-0.5, kolumny * krok_x - 1)
-    pole.set_ylim(wiersze * krok_y - 3.5, -3.5)
+    pole.set_xlim(-bok_x / 16, kolumny * krok_x - bok_x / 8)
+    pole.set_ylim((wiersze * 1.5 - 7 / 16) * bok_y, -7 / 16 * bok_y)
     pole.set_axis_off()
+
+
+def wykres_obrazkow(wagi_koncowe, config, sciezka):
+    """Odpowiedzi każdej metody na te same obrazki testowe (pierwsze powtórzenie)."""
+    siec = Siec(config["siec"], config.get("aktywacja", "tanh"))
+    zadanie, metody = ZADANIA[config["zadanie"]](0), list(config["metody"])
+    rys = plt.figure(figsize=(4.6 * len(metody), 4.6), dpi=160, layout="constrained")
+    for czesc, metoda in zip(rys.subfigures(1, len(metody), squeeze=False)[0], metody):
+        wagi = wagi_koncowe[metoda, 0]
+        _, test = zadanie.trafnosc(siec, wagi)
+        rysuj_obrazki(czesc, siec, wagi, zadanie)
+        opis = f"{STYL[metoda][0]}: {test:.1%}".replace(".", ",")
+        czesc.suptitle(opis, fontsize=11, color=TEKST)
+    rys.suptitle(
+        "Odpowiedzi sieci na rysunki, których nie widziały (czerwony krzyżyk to pomyłka)",
+        x=0.01, ha="left", fontsize=13, fontweight="bold", color=TEKST,
+    )
+    rys.savefig(sciezka)
+    plt.close(rys)
 
 
 def _przebieg(wyniki, kolumna, tytul, podsumowanie=None):
@@ -213,16 +242,22 @@ def wykres_skalowalnosci(wyniki, podsumowanie, tytul, sciezka):
     kwantyle = kwantyle.unstack()
     wagi = podsumowanie.drop_duplicates("ukryte").set_index("ukryte")["wagi"]
     rys, os = _os_wielkosci(wagi, tytul, "Linia: mediana, pas: środkowa połowa powtórzeń")
-    for nr, metoda in enumerate(wyniki["metoda"].unique()):
+    kolejnosc = kwantyle[0.5].unstack("metoda").rank(axis=1, method="first")
+    for metoda in wyniki["metoda"].unique():
         nazwa, kolor = STYL[metoda]
         dane = kwantyle.loc[metoda]
-        przesuniecie = 9 if nr == 0 else -18  # pierwsza metoda nad linią, reszta pod
         os.fill_between(wagi[dane.index], dane[0.25], dane[0.75], color=kolor, alpha=0.12, lw=0)
         _linia_z_punktami(os, wagi[dane.index], dane[0.5], nazwa, kolor)
-        for x, y in zip(wagi[dane.index], dane[0.5]):
+        for ukryte, y in dane[0.5].items():
+            # Najlepszy wynik ma podpis nad punktem, najgorszy pod, a środkowy obok.
+            miejsce = (9, -15)
+            if kolejnosc.loc[ukryte, metoda] == kolejnosc.shape[1]:
+                miejsce = (0, 9)
+            elif kolejnosc.loc[ukryte, metoda] == 1:
+                miejsce = (0, -18)
             os.annotate(
-                f"{y:.0%}", (x, y), (0, przesuniecie), textcoords="offset points", ha="center",
-                fontsize=9, color=TEKST,
+                f"{y:.0%}", (wagi[ukryte], y), miejsce, textcoords="offset points",
+                ha="left" if miejsce[0] else "center", fontsize=9, color=TEKST,
             )
     os.set_ylim(0, 1.08)
     os.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
@@ -269,7 +304,7 @@ def wykres_krzywych(wyniki, podsumowanie, tytul, sciezka):
         _wyczysc_osie(pole)
     pola[0].set_ylim(0, 1)
     pola[0].set_ylabel("Trafność na danych testowych", color=TEKST_CICHY)
-    rys.supxlabel("Liczba ewaluacji", fontsize=10, color=TEKST_CICHY)
+    pola[0].set_xlabel("Liczba ewaluacji", color=TEKST_CICHY)
     rys.suptitle(tytul, x=0.01, ha="left", fontsize=13, fontweight="bold", color=TEKST)
     uchwyty, nazwy = pola[0].get_legend_handles_labels()
     rys.legend(
@@ -345,7 +380,7 @@ def mapa_podzialu(wagi_do_mapy, config, sciezka):
 
     Działa dla zadań z dwoma wejściami. Pokazuje pierwsze powtórzenie (ziarno 0).
     """
-    siec = Siec(config["siec"])
+    siec = Siec(config["siec"], config.get("aktywacja", "tanh"))
     zadanie = ZADANIA[config["zadanie"]](0)
     metody, momenty = list(config["metody"]), config["mapa"]
 

@@ -38,6 +38,9 @@ grad-vs-evo/
 │   ├── e1_ksiezyce/
 │   ├── e2_iris/
 │   ├── e3_skalowalnosc/  także strojenie.csv i wykresy dla każdej wielkości sieci
+│   ├── e4_bazgroly/      także strojenie.csv i przykładowe odpowiedzi
+│   ├── e5_ksiezyce/
+│   ├── e5_cyfry/
 │   └── ...
 │
 ├── src/
@@ -50,10 +53,11 @@ grad-vs-evo/
 │   ├── rysowanie.py      pole do rysowania cyfry w interfejsie
 │   ├── zapis.py          zapis nauczonych sieci do folderu checkpoints/
 │   ├── zadania/          xor.py, ksiezyce.py, iris.py, ...
-│   └── metody/           gradient.py, genetyczny.py, kolejne metody później
+│   └── metody/           gradient.py, genetyczny.py, strategia.py
 │
 ├── tests/                sprawdzenie, czy kod działa
 ├── results/              surowe wyniki CSV (poza repozytorium)
+├── data/                 pobrane rysunki Quick, Draw! (poza repozytorium)
 ├── checkpoints/          sieci nauczone w interfejsie (poza repozytorium)
 └── docs/                 plan i notatki do pracy
 ```
@@ -77,8 +81,9 @@ Każdy folder w `porownania/` ma README w tym samym układzie:
 | `e1_parzystosc` | parzystość N bitów | XOR w trudniejszej wersji |
 | `e2_iris`, `e2_wine`, `e2_cancer` | małe zbiory danych | jakość i czas na małych sieciach |
 | `e3_skalowalnosc` | to samo zadanie, coraz większa sieć | kiedy ewolucja przestaje dawać radę |
-| `e4_mnist` | rozpoznawanie cyfr | granice możliwości neuroewolucji |
-| `e5_bez_gradientu` | sieć z funkcją skokową | co, gdy gradientu nie da się policzyć |
+| `e4_bazgroly` | rozpoznawanie bazgrołów z gry Quick, Draw! | granice możliwości neuroewolucji |
+| `e5_ksiezyce` | dwa księżyce, neurony jak włączniki | co, gdy gradientu nie da się policzyć |
+| `e5_cyfry` | odręczne cyfry, neurony jak włączniki, coraz większa sieć | jak to zależy od wielkości sieci |
 
 ## Dlaczego zaczynam od XOR
 
@@ -115,6 +120,6 @@ Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tyl
 - [x] 3. Dwa księżyce i obrazek podziału płaszczyzny
 - [x] 4. Iris, Wine, Breast Cancer z powtórzeniami, walidacją i równym budżetem
 - [x] 5. Interfejs: przegląd, wyniki, uczenie na żywo
-- [ ] 6. SGD, strategia ewolucyjna, NEAT (po rozmowie z promotorem)
-- [ ] 7. Skalowalność na odręcznych cyfrach (gotowe), parzystość, MNIST, sieć bez gradientu
+- [ ] 6. Strategia ewolucyjna (gotowe), SGD, NEAT (po rozmowie z promotorem)
+- [ ] 7. Skalowalność na odręcznych cyfrach (gotowe), sieć bez gradientu (gotowe), bazgroły z Quick, Draw! (gotowe), parzystość
 - [ ] 8. Testy statystyczne (dla dwóch metod gotowe, test Friedmana dla wielu metod i zbiorów później)

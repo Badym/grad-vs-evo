@@ -4,22 +4,25 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
+import torch
 import yaml
 
 from src.eksperyment import ma_walidacje, opis_uruchomienia, podsumuj, uruchom
-from src.skalowalnosc import uruchom_skalowalnosc
+from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone
 from src.statystyka import porownaj_metody
 from src.wykresy import (
     mapa_podzialu,
     wykres_bledu,
     wykres_czasu,
     wykres_krzywych,
+    wykres_obrazkow,
     wykres_pomylek,
     wykres_skalowalnosci,
     wykres_trafnosci,
     wykres_walidacji,
 )
 from src.zadania import ZADANIA
+from src.zapis import zapisz_z_porownania
 
 GLOWNY = Path(__file__).parent
 
@@ -41,6 +44,8 @@ def main():
     print(f"Porównanie: {config['tytul']}")
     if config.get("rodzaj") == "skalowalnosc":
         skalowalnosc(config, folder, surowe)
+    elif config.get("rodzaj") == "strojone":
+        strojone_porownanie(config, folder, surowe)
     else:
         zwykle_porownanie(config, folder, surowe)
     print(f"Wykresy: {folder}")
@@ -69,10 +74,25 @@ def skalowalnosc(config, folder, surowe):
     print(pd.concat(testy).to_string(index=False))
 
 
+def strojone_porownanie(config, folder, surowe):
+    wyniki, strojenie, tabela, metody, wagi_koncowe = uruchom_strojone(config)
+    strojenie.to_csv(folder / "strojenie.csv", index=False)
+    print(strojenie[strojenie["wybrane"]].to_string(index=False))
+    config = config | {"metody": metody}
+    zapisz_wyniki(config, folder, surowe, wyniki, tabela, wagi_koncowe)
+    zapisz_z_porownania(config, wyniki, wagi_koncowe)
+
+
 def zwykle_porownanie(config, folder, surowe):
     wyniki, wagi_do_mapy, wagi_koncowe = uruchom(config)
     tabela = podsumuj(wyniki, config.get("prog", 1.0))
+    zapisz_wyniki(config, folder, surowe, wyniki, tabela, wagi_koncowe)
+    if wagi_do_mapy:
+        mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
 
+
+def zapisz_wyniki(config, folder, surowe, wyniki, tabela, wagi_koncowe):
+    torch.save(wagi_koncowe, surowe / "wagi.pt")
     wyniki.to_csv(surowe / "przebieg.csv", index=False)
     tabela.to_csv(folder / "podsumowanie.csv", index=False)
     wykres_bledu(wyniki, tabela, config["tytul"], folder / "blad.png")
@@ -85,8 +105,8 @@ def zwykle_porownanie(config, folder, surowe):
         testy = porownaj_metody(wyniki, len(zadanie.x), len(zadanie.x_test))
         testy.to_csv(folder / "statystyka.csv", index=False)
         print(testy.to_string(index=False))
-    if wagi_do_mapy:
-        mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
+        if hasattr(zadanie, "OBRAZEK"):
+            wykres_obrazkow(wagi_koncowe, config, folder / "przyklady.png")
 
     print(tabela.to_string(index=False))
 

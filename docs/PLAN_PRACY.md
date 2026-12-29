@@ -90,7 +90,7 @@ Po rozmowie z promotorem przesunąć daty pod prawdziwy termin. Zostawić **2–
 | E1 | XOR, dwa księżyce, parzystość N bitów | czy wszystko działa; jaką sieć znajdzie NEAT |
 | E2 | Iris, Wine, Breast Cancer | jakość i czas na małych sieciach |
 | E3 | to samo zadanie, coraz więcej wag | kiedy ewolucja przestaje dawać radę (**najważniejszy eksperyment**) |
-| E4 | MNIST lub Fashion-MNIST | granice możliwości neuroewolucji |
+| E4 | bazgroły z Quick, Draw! (w razie potrzeby też MNIST) | granice możliwości neuroewolucji |
 | E5 | sieć z funkcją skokową / wagami binarnymi | co, gdy gradientu nie da się policzyć |
 
 ### Rozszerzenia – jeśli starczy czasu

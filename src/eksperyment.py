@@ -18,7 +18,7 @@ def uruchom(config, ziarna=None):
     i końcowe wagi każdego powtórzenia. Z podanymi `ziarna` liczy tylko je, po cichu."""
     torch.set_num_threads(1)  # przy tak małych sieciach jeden wątek jest najszybszy
     rodzaj_zadania = ZADANIA[config["zadanie"]]
-    siec = Siec(config["siec"])
+    siec = Siec(config["siec"], config.get("aktywacja", "tanh"))
     wiersze = []
     wagi_do_mapy = {}
     wagi_koncowe = {}

@@ -7,6 +7,7 @@ from pathlib import Path
 import torch
 
 from src.siec import Siec
+from src.wykresy import STYL
 from src.zadania import ZADANIA
 
 FOLDER = Path(__file__).parent.parent / "checkpoints"
@@ -19,13 +20,17 @@ def zapisz(nauka):
     ile = len(ZADANIA[nauka["zadanie"]](nauka["ziarno"]).x)
     dodatkowe = (dane.x[ile:].clone(), dane.y[ile:].clone()) if len(dane.x) > ile else None
     tresc = {k: v for k, v in nauka.items() if k not in ("dane", "siec")}
-    tresc |= {"warstwy": list(siec.warstwy), "dodatkowe": dodatkowe}
+    tresc |= {
+        "warstwy": list(siec.warstwy), "aktywacja": siec.aktywacja, "dodatkowe": dodatkowe,
+    }
 
     znacznik = json.dumps(
         [tresc["warstwy"], nauka["ustawienia"], sorted(nauka["stan"])],
         sort_keys=True,
     )
     skrot = hashlib.sha256(znacznik.encode())
+    if siec.aktywacja != "tanh":
+        skrot.update(siec.aktywacja.encode())
     if dodatkowe:  # inne dołożone punkty to inna nauka, więc i inny plik
         skrot.update(dodatkowe[0].numpy().tobytes())
     nazwa = (
@@ -39,6 +44,25 @@ def zapisz(nauka):
     tymczasowy.replace(FOLDER / nazwa)
 
 
+def zapisz_z_porownania(config, wyniki, wagi_koncowe):
+    """Sieci z pierwszego powtórzenia porównania, żeby od razu były na stronie."""
+    siec = Siec(config["siec"], config.get("aktywacja", "tanh"))
+    dane, stan, historia = ZADANIA[config["zadanie"]](0), {}, []
+    for metoda in config["metody"]:
+        wagi = wagi_koncowe[metoda, 0]
+        ucz, test = dane.trafnosc(siec, wagi)
+        blad = dane.blad(siec.policz(wagi, dane.x))[0].item()
+        stan[metoda] = {"blad": blad, "ucz": ucz, "test": test, "wagi": wagi}
+        przebieg = wyniki[(wyniki["metoda"] == metoda) & (wyniki["ziarno"] == 0)]
+        for ewaluacje, test, blad in przebieg[["ewaluacje", "trafnosc", "blad"]].values:
+            historia.append((STYL[metoda][0], int(ewaluacje), float(test), float(blad)))
+    zapisz({
+        "zadanie": config["zadanie"], "siec": siec, "dane": dane, "budzet": config["budzet"],
+        "ziarno": 0, "ustawienia": config["metody"], "ewaluacje": config["budzet"],
+        "stan": stan, "historia": historia, "przed": {},
+    })
+
+
 def zapisane():
     """Pliki z nauczonymi sieciami, od najnowszego."""
     return sorted(FOLDER.glob("*.pt"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -47,7 +71,7 @@ def zapisane():
 def wczytaj(plik):
     """Odtwarza naukę zapisaną przez `zapisz`."""
     nauka = torch.load(plik, weights_only=True)  # tylko liczby i napisy, żadnego kodu
-    nauka["siec"] = Siec(nauka.pop("warstwy"))
+    nauka["siec"] = Siec(nauka.pop("warstwy"), nauka.pop("aktywacja", "tanh"))
     dane = ZADANIA[nauka["zadanie"]](nauka["ziarno"])
     dodatkowe = nauka.pop("dodatkowe")
     nauka["dane"] = dane.z_dodatkowymi(*dodatkowe) if dodatkowe else dane

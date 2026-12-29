@@ -23,6 +23,7 @@ from src.zapis import wczytaj, zapisane, zapisz
 POROWNANIA = Path(__file__).parent / "porownania"
 WYKRESY = [
     ("skalowalnosc.png", "Wielkość sieci"),
+    ("przyklady.png", "Przykłady"),
     ("krzywe.png", "Przebieg uczenia"),
     ("czas.png", "Czas"),
     ("mapa.png", "Mapa podziału"),
@@ -36,7 +37,15 @@ TEMPO = {"Bardzo wolno": 1.2, "Wolno": 0.5, "Szybko": 0.0}
 NAZWY_ZADAN = {
     "xor": "XOR", "ksiezyce": "Dwa księżyce", "iris": "Iris",
     "wine": "Wine", "cancer": "Breast Cancer", "cyfry": "Odręczne cyfry",
+    "rysunki": "Bazgroły (Quick, Draw!)",
 }
+# Większe sieci potrzebują delikatniejszych ustawień.
+STARTOWE = {"neurony": 8, "budzet": 5000, "adam": 0.01, "ga": 0.3, "es": 0.1}
+STARTOWE_ZADAN = {
+    "cyfry": {"neurony": 32, "ga": 0.03, "es": 0.03},
+    "rysunki": {"neurony": 64, "budzet": 2000, "adam": 0.001, "ga": 0.01, "es": 0.01},
+}
+NEURONY = {"tanh": "płynne (tanh)", "skok": "włączniki (-1 albo 1)"}
 
 
 # --- Wczytywanie gotowych porównań ---
@@ -104,7 +113,7 @@ def pokaz_przeglad(porownania):
     st.dataframe(pd.DataFrame(wiersze), hide_index=True, width="stretch")
     st.caption(
         "Ewaluacja to jedno przejście jednej sieci w przód przez dane uczące. "
-        "Ustawienia metod były strojone tylko w skalowalności, reszta to wyniki wstępne."
+        "Ustawienia metod były strojone na odręcznych cyfrach i bazgrołach, reszta to wyniki wstępne."
     )
 
 
@@ -132,42 +141,60 @@ def pokaz_wyniki(porownania):
 
 
 def pokaz_na_zywo():
-    st.write("Wybierz ustawienia i patrz, jak obie metody uczą tę samą sieć.")
+    st.write("Wybierz ustawienia i patrz, jak różne metody uczą tę samą sieć.")
     lewa, srodek, prawa = st.columns(3)
     zadanie = lewa.selectbox(
         "Zadanie", list(ZADANIA), index=list(ZADANIA).index("ksiezyce"),
         format_func=lambda z: NAZWY_ZADAN.get(z, z),
     )
-    metody = lewa.multiselect(
-        "Metody", list(STYL), default=list(STYL), format_func=lambda m: STYL[m][0]
+    aktywacja = lewa.radio(
+        "Rodzaj neuronów", list(NEURONY), format_func=NEURONY.get, horizontal=True,
+        help="Włącznik daje tylko -1 albo 1, więc zwykły gradient przez niego nie przechodzi.",
     )
-    neurony = srodek.slider("Neurony ukryte", 1, 128, 32 if zadanie == "cyfry" else 8)
+    startowe = STARTOWE | STARTOWE_ZADAN.get(zadanie, {})
+    # W sieci z płynnymi neuronami gradient zastępczy niczym się nie różni od zwykłego.
+    do_wyboru = [m for m in STYL if aktywacja == "skok" or m != "adam_zastepczy"]
+    metody = lewa.multiselect(
+        "Metody", do_wyboru, format_func=lambda m: STYL[m][0],
+        default=[m for m in do_wyboru if m != "es" or zadanie == "rysunki"],
+    )
+    neurony = srodek.slider("Neurony ukryte", 1, 128, startowe["neurony"])
     budzet = srodek.select_slider(
-        "Budżet (ewaluacje)", [1000, 2000, 5000, 10000, 20000], value=5000,
+        "Budżet (ewaluacje)", [1000, 2000, 5000, 10000, 20000],
+        value=startowe["budzet"],
         format_func=liczba,
     )
     ziarno = prawa.number_input(
         "Ziarno losowości", 0, 9999, 0, help="Inna liczba to inne dane i inny start."
     )
-    siec = Siec([ZADANIA[zadanie].WEJSCIA, neurony, ZADANIA[zadanie].WYJSCIA])
+    siec = Siec([ZADANIA[zadanie].WEJSCIA, neurony, ZADANIA[zadanie].WYJSCIA], aktywacja)
     prawa.metric("Liczba wag w sieci", siec.liczba_wag)
 
     with st.expander("Ustawienia metod"):
-        a, b = st.columns(2)
+        a, b, c = st.columns(3)
         ustawienia_metod = {
             "adam": {
                 "krok_uczenia": a.select_slider(
-                    "Gradient: krok uczenia", [0.0003, 0.001, 0.003, 0.01, 0.03], value=0.01,
+                    "Gradient: krok uczenia", [0.0003, 0.001, 0.003, 0.01, 0.03],
+                    value=startowe["adam"],
                 )
             },
             "ga": {
                 "sila_mutacji": b.select_slider(
                     "Ewolucja: siła mutacji", [0.003, 0.01, 0.03, 0.1, 0.3],
-                    value=0.03 if zadanie == "cyfry" else 0.3,
+                    value=startowe["ga"],
                     help="Przy większych sieciach lepiej działa słabsza mutacja.",
                 )
             },
         }
+        krok_es = c.select_slider(
+            "Strategia ewolucyjna: krok uczenia", [0.003, 0.01, 0.03, 0.1, 0.3],
+            value=startowe["es"],
+        )
+        if "es" in metody:
+            ustawienia_metod["es"] = {"krok_uczenia": krok_es}
+        if aktywacja == "skok":
+            ustawienia_metod["adam_zastepczy"] = ustawienia_metod["adam"]
     tempo = st.radio("Tempo animacji", list(TEMPO), index=1, horizontal=True)
     start = st.button("Start", type="primary", disabled=not metody)
     miejsce_na_zapisane = st.empty()
@@ -219,8 +246,8 @@ def pokaz_na_zywo():
             else:
                 pokaz_wlasny_przyklad(siec, dane, stan)
     st.caption(
-        "To pokaz jednego uruchomienia, zawsze do końca budżetu. Wyniki do pracy pochodzą z wielu powtórzeń "
-        "(zakładka Wyniki)."
+        "To pokaz jednego uruchomienia. Nauka na żywo trwa zawsze do końca budżetu. "
+        "Wyniki do pracy pochodzą z wielu powtórzeń (zakładka Wyniki)."
     )
 
 
@@ -280,7 +307,8 @@ def pokaz_stan(nauka):
     historia, przed = nauka["historia"], nauka["przed"]
     st.progress(
         ewaluacje / budzet,
-        f"{NAZWY_ZADAN[nauka['zadanie']]}, {siec.liczba_wag} wag, ziarno {nauka['ziarno']}, "
+        f"{NAZWY_ZADAN[nauka['zadanie']]}, neurony: {NEURONY[siec.aktywacja]}, "
+        f"{siec.liczba_wag} wag, ziarno {nauka['ziarno']}, "
         f"przykładów do nauki: {len(zadanie.x)}: "
         f"{liczba(ewaluacje)} z {liczba(budzet)} ewaluacji",
     )
@@ -436,25 +464,23 @@ def pokaz_wlasny_przyklad(siec, zadanie, stan):
 
 @st.fragment  # po każdej kresce odświeża się tylko ta część strony
 def pokaz_rysowanie(siec, zadanie, stan):
-    """Użytkownik rysuje cyfrę myszką, a nauczone sieci mówią, co widzą."""
+    """Użytkownik rysuje myszką, a nauczone sieci mówią, co widzą."""
     st.divider()
-    st.subheader("Narysuj własną cyfrę")
-    st.write("Rysuj myszką jedną cyfrę, od 0 do 9. Sieci odpowiadają po każdej kresce.")
+    st.subheader("Narysuj to samodzielnie")
+    st.write(f"{zadanie.RYSUJ} Sieci odpowiadają po każdej kresce.")
+    bok = zadanie.OBRAZEK[0]
     lewa, prawa = st.columns([1, 1.3])
     with lewa:
-        kreski = pole_do_rysowania("plotno")
+        kreski = pole_do_rysowania(f"plotno{bok}", pedzel=16 if bok == 8 else 9)
     if not kreski:
         prawa.info("Tutaj zobaczysz, jak Twój rysunek widzi sieć.")
         return
-    obrazek = na_obrazek(kreski, zadanie.surowe.sum(dim=1).mean().item())
+    obrazek = na_obrazek(kreski, zadanie)
     x = zadanie.standaryzuj(obrazek[None])
     prawa.pyplot(narysuj_obrazek(zadanie, x[0]), width=240)
-    prawa.caption("Tak widzi to sieć: tylko 8 na 8 punktów.")
+    prawa.caption(f"Tak widzi to sieć: tylko {bok} na {bok} punktów.")
     pokaz_szanse(siec, zadanie, stan, x)
-    st.caption(
-        "Sieci uczyły się na cyfrach pisanych długopisem na papierze, więc na rysunkach "
-        "myszką mogą się mylić częściej niż na danych testowych."
-    )
+    st.caption(zadanie.UWAGA)
 
 
 def narysuj_obrazek(zadanie, x):
@@ -468,12 +494,12 @@ def narysuj_obrazek(zadanie, x):
 def pokaz_wybrany_obrazek(siec, zadanie, stan):
     """Użytkownik wybiera obrazek testowy, a nauczone sieci mówią, co widzą."""
     st.divider()
-    st.subheader("Pokaż sieciom wybraną cyfrę")
+    st.subheader("Pokaż sieciom wybrany obrazek")
     st.write("Tych obrazków sieci nie widziały podczas nauki. Teraz już się nie uczą.")
     lewa, prawa = st.columns([1, 2])
     ile = len(zadanie.x_test)
     numer = lewa.number_input(f"Numer obrazka (0-{ile - 1})", 0, ile - 1, 0)
-    lewa.write(f"Prawdziwa cyfra: **{zadanie.KLASY[zadanie.y_test[numer]]}**")
+    lewa.write(f"Prawdziwa odpowiedź: **{zadanie.KLASY[zadanie.y_test[numer]]}**")
     prawa.pyplot(narysuj_obrazek(zadanie, zadanie.x_test[numer]), width=220)
     pokaz_szanse(siec, zadanie, stan, zadanie.x_test[numer][None])
 
@@ -502,7 +528,7 @@ def wykres_na_zywo(tabela, kolumna, tytul, budzet):
         skala = alt.Scale(type="log")
         os = alt.Axis(
             values=potegi, title=None,
-            labelExpr="replace(format(datum.value, '~f'), '.', ',')",
+            labelExpr="replace(format(datum.value, '.9~f'), '.', ',')",
         )
     kolory = {nazwa: kolor for nazwa, kolor in STYL.values()}
     obecne = [nazwa for nazwa in kolory if nazwa in set(tabela["Metoda"])]
@@ -519,7 +545,11 @@ def wykres_na_zywo(tabela, kolumna, tytul, budzet):
             color=alt.Color(
                 "Metoda",
                 scale=alt.Scale(domain=obecne, range=[kolory[n] for n in obecne]),
-                legend=alt.Legend(orient="bottom", title=None, labelLimit=300),
+                # Trzy nazwy nie mieszczą się obok siebie, więc idą jedna pod drugą.
+                legend=alt.Legend(
+                    orient="bottom", title=None, labelLimit=300,
+                    columns=1 if len(obecne) > 2 else 2,
+                ),
             ),
             tooltip=["Metoda", "Ewaluacje", alt.Tooltip(kolumna, format=".4f")],
         )
@@ -559,6 +589,19 @@ Pięćdziesięciu uczniów bez nauczyciela.
     )
     st.markdown(
         """
+#### Strategia ewolucyjna
+Druga odmiana ewolucji. Zamiast 50 różnych uczniów jest jeden i 50 jego lekko zmienionych
+kopii. Uczeń przesuwa się w stronę tych kopii, którym poszło najlepiej, i tak w kółko.
+Tu też nie ma nauczyciela: liczy się tylko to, która kopia wypadła lepiej od innych.
+
+#### Gdy neurony są włącznikami
+Gradient potrzebuje neuronów, które zmieniają się płynnie, jak ściemniacz światła. Włącznik
+daje tylko -1 albo 1: mała zmiana wagi zwykle nic nie zmienia, więc nie wiadomo, w którą
+stronę kręcić. Zwykły gradient uczy wtedy tylko ostatnią warstwę.
+
+- **Gradient zastępczy** to sztuczka: przy liczeniu gradientu udajemy, że włącznik to ściemniacz.
+- **Ewolucji** to nie przeszkadza, bo patrzy tylko na to, która sieć wypadła najlepiej.
+
 #### Słowniczek
 - **Ewaluacja**: jedna sieć raz odpowiada na wszystkie przykłady uczące. Obie metody
   mają ich tyle samo.

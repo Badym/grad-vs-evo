@@ -1,4 +1,4 @@
-"""Rysowanie cyfry myszką i zamiana rysunku na obrazek 8 na 8 punktów."""
+"""Rysowanie myszką i zamiana rysunku na taki obrazek, jakie sieć zna ze zbioru."""
 
 import streamlit as st
 import torch
@@ -26,11 +26,11 @@ export default function ({ parentElement, data, setStateValue }) {
     const plotno = parentElement.querySelector("canvas");
     const pedzel = plotno.getContext("2d");
     // Strona odświeża się po każdej kresce, więc rysunek pamiętamy przy płótnie.
-    plotno.kreski ??= data ?? [];
+    plotno.kreski ??= data.kreski ?? [];
 
     const rysuj = () => {
         pedzel.clearRect(0, 0, plotno.width, plotno.height);
-        pedzel.lineWidth = 16;
+        pedzel.lineWidth = data.pedzel;
         pedzel.lineCap = pedzel.lineJoin = "round";
         for (const kreska of plotno.kreski) {
             pedzel.beginPath();
@@ -73,19 +73,59 @@ export default function ({ parentElement, data, setStateValue }) {
 """
 
 
-def pole_do_rysowania(klucz):
+def pole_do_rysowania(klucz, pedzel=16):
     """Pokazuje płótno i zwraca kreski: listę list punktów [x, y]."""
     # Rejestrujemy przy każdym odświeżeniu, bo robi to każda nowa sesja strony.
     plotno = st.components.v2.component("plotno", html=_HTML, css=_CSS, js=_JS)
     zapisane = st.session_state.get(klucz) or {}
     wynik = plotno(
-        key=klucz, data=zapisane.get("kreski"), default={"kreski": []},
+        key=klucz, data={"kreski": zapisane.get("kreski"), "pedzel": pedzel}, default={"kreski": []},
         on_kreski_change=lambda: None,
     )
     return wynik.kreski or []
 
 
-def na_obrazek(kreski, ile_tuszu):
+def na_obrazek(kreski, zadanie):
+    """Zamienia kreski na obrazek w takim formacie, jaki ma zbiór danych zadania."""
+    if zadanie.OBRAZEK == (28, 28):
+        return na_bazgrol(kreski)
+    return na_cyfre(kreski, zadanie.surowe.sum(dim=1).mean().item())
+
+
+def na_bazgrol(kreski):
+    """Zamienia kreski na 784 liczby od 0 do 255, tak jak zrobiono to w Quick, Draw!
+
+    Przepis autorów zbioru: rysunek jest skalowany tak, żeby dłuższy bok miał 255,
+    trafia na środek kwadratu o boku 304 i jest rysowany pędzlem grubości 16.
+    Potem całość jest zmniejszana do 28 na 28 punktów.
+    """
+    punkty = torch.tensor([p for kreska in kreski for p in kreska], dtype=torch.float32)
+    od, do = punkty.min(dim=0).values, punkty.max(dim=0).values
+    skala = 255 / (do - od).max().clamp(min=1)
+    gestosc = 4  # na każdy punkt obrazka przypada 4 na 4 punkty próbne
+    os = (torch.arange(28 * gestosc) + 0.5) * 304 / (28 * gestosc)
+    odleglosc = _odleglosc_od_kresek(kreski, os, lambda p: (p - (od + do) / 2) * skala + 152)
+    zamalowane = (odleglosc <= 8).float().reshape(28, gestosc, 28, gestosc)
+    return zamalowane.mean(dim=(1, 3)).flatten() * 255
+
+
+def _odleglosc_od_kresek(kreski, os, przelicz):
+    """Odległość każdego punktu siatki od najbliższej kreski."""
+    siatka = torch.stack(torch.meshgrid(os, os, indexing="xy"), dim=-1).reshape(-1, 2)
+    odleglosc = torch.full((len(siatka),), float("inf"))
+    for kreska in kreski:
+        p = przelicz(torch.tensor(kreska, dtype=torch.float32))
+        a, b = p, torch.cat([p[1:], p[-1:]])  # odcinki między kolejnymi punktami
+        ab = b - a
+        do_siatki = siatka[:, None] - a
+        t = (do_siatki * ab).sum(-1) / (ab * ab).sum(-1).clamp(min=1e-9)
+        najblizszy = a + t.clamp(0, 1)[..., None] * ab
+        nowa = (siatka[:, None] - najblizszy).norm(dim=-1).min(dim=1).values
+        odleglosc = torch.minimum(odleglosc, nowa)
+    return odleglosc
+
+
+def na_cyfre(kreski, ile_tuszu):
     """Zamienia kreski na 64 liczby od 0 do 16, tak jak są zapisane cyfry w zbiorze.
 
     1. Przycina rysunek i rozciąga go na całą wysokość, więc miejsce i wielkość
@@ -104,18 +144,9 @@ def na_obrazek(kreski, ile_tuszu):
     skala = torch.tensor([skala_x, min(skala_y, 3 * skala_x)])
 
     os = torch.arange(BOK) + 0.5
-    siatka = torch.stack(torch.meshgrid(os, os, indexing="xy"), dim=-1).reshape(-1, 2)
-    odleglosc = torch.full((BOK * BOK,), float("inf"))
-    for kreska in kreski:
-        p = (torch.tensor(kreska, dtype=torch.float32) - (od + do) / 2) * skala + BOK / 2
-        a, b = p, torch.cat([p[1:], p[-1:]])  # odcinki między kolejnymi punktami
-        ab = b - a
-        do_siatki = siatka[:, None] - a
-        t = (do_siatki * ab).sum(-1) / (ab * ab).sum(-1).clamp(min=1e-9)
-        najblizszy = a + t.clamp(0, 1)[..., None] * ab
-        nowa = (siatka[:, None] - najblizszy).norm(dim=-1).min(dim=1).values
-        odleglosc = torch.minimum(odleglosc, nowa)
-
+    odleglosc = _odleglosc_od_kresek(
+        kreski, os, lambda p: (p - (od + do) / 2) * skala + BOK / 2
+    )
     tusz = torch.zeros(BOK * BOK)
     tusz[odleglosc.argsort()[: round(ile_tuszu)]] = 1
     return tusz.reshape(8, 4, 8, 4).sum(dim=(1, 3)).flatten()

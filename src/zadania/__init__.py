@@ -4,6 +4,7 @@ from src.zadania.cancer import Cancer
 from src.zadania.cyfry import Cyfry
 from src.zadania.iris import Iris
 from src.zadania.ksiezyce import Ksiezyce
+from src.zadania.rysunki import Rysunki
 from src.zadania.wine import Wine
 from src.zadania.xor import Xor
 
@@ -14,4 +15,5 @@ ZADANIA = {
     "wine": Wine,
     "cancer": Cancer,
     "cyfry": Cyfry,
+    "rysunki": Rysunki,
 }

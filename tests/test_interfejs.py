@@ -7,6 +7,7 @@ import torch
 from streamlit.testing.v1 import AppTest
 
 from src import zapis
+from src.eksperyment import uruchom
 from src.metody import METODY
 from src.na_zywo import ucz_na_zywo
 from src.siec import Siec
@@ -14,6 +15,7 @@ from src.zadania import ZADANIA
 from src.zadania.ksiezyce import Ksiezyce
 
 GLOWNY = Path(__file__).parent.parent
+DOMYSLNE = ["adam", "ga"]  # metody dla sieci z płynnymi neuronami
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +26,11 @@ def osobny_folder_na_zapis(tmp_path, monkeypatch):
 
 @pytest.fixture
 def strona():
-    return AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=60).run()
+    return AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=120).run()
+
+
+def tempo(strona):
+    return next(r for r in strona.radio if r.label == "Tempo animacji")
 
 
 def test_strona_pokazuje_wszystkie_porownania(strona):
@@ -41,15 +47,16 @@ def test_strona_pokazuje_wszystkie_porownania(strona):
 def test_start_uczy_i_wynik_zostaje_na_ekranie(strona, zadanie):
     strona.selectbox[1].select(zadanie)
     strona.select_slider[0].set_value(1000)
-    strona.radio[0].set_value("Szybko")
+    tempo(strona).set_value("Szybko")
     strona.button[0].click().run()
     assert not strona.exception
     nazwy = [m.label for m in strona.metric]
     nazwa = "Trafność" if zadanie == "xor" else "Trafność na nowych"
-    assert nazwy.count(nazwa) == len(METODY)
+    ile_metod = 3 if zadanie == "rysunki" else len(DOMYSLNE)
+    assert nazwy.count(nazwa) == ile_metod
     napis = ": to **" if ZADANIA[zadanie].WEJSCIA > 2 else "Twój punkt"
     odpowiedzi = [m.value for m in strona.markdown if napis in m.value]
-    assert len(odpowiedzi) == len(METODY)
+    assert len(odpowiedzi) == ile_metod
     strona.slider[0].set_value(4).run()  # zmiana ustawień nie kasuje wyniku
     assert [m.label for m in strona.metric] == nazwy
 
@@ -67,7 +74,7 @@ def test_na_zywo_daje_to_samo_co_zwykle_uczenie():
 def test_nauka_z_nowymi_punktami_powieksza_dane(strona):
     strona.selectbox[1].select("ksiezyce")
     strona.select_slider[0].set_value(1000)
-    strona.radio[0].set_value("Szybko")
+    tempo(strona).set_value("Szybko")
     strona.button[0].click().run()
     wagi_przed = strona.session_state["ostatni"]["stan"]["adam"]["wagi"]
     for przyklady in (300, 400):
@@ -84,31 +91,48 @@ def test_nauka_z_nowymi_punktami_powieksza_dane(strona):
 
 def test_rysunek_dostaje_odpowiedzi_obu_sieci(strona, monkeypatch):
     kreski = [[[90, 70], [125, 30], [125, 210]]]
-    monkeypatch.setattr("src.rysowanie.pole_do_rysowania", lambda klucz: kreski)
+    monkeypatch.setattr("src.rysowanie.pole_do_rysowania", lambda klucz, pedzel: kreski)
     strona.selectbox[1].select("cyfry")
     strona.select_slider[0].set_value(1000)
-    strona.radio[0].set_value("Szybko")
+    tempo(strona).set_value("Szybko")
     strona.button[0].click().run()
     assert not strona.exception
     # Dwie odpowiedzi na rysunek i dwie na wybrany obrazek ze zbioru.
     assert len([m for m in strona.markdown if ": to **" in m.value]) == 4
 
 
+def test_sieci_z_porownania_sa_na_stronie_i_rozpoznaja_rysunek(monkeypatch):
+    config = {
+        "zadanie": "rysunki", "siec": [784, 8, 6, 10], "budzet": 100, "zapis_co": 50,
+        "powtorzenia": 1, "metody": {"adam": {"krok_uczenia": 0.003}, "es": {}},
+    }
+    wyniki, _, wagi = uruchom(config)
+    zapis.zapisz_z_porownania(config, wyniki, wagi)
+    kreski = [[[20, 20], [200, 30], [180, 200], [20, 20]]]
+    monkeypatch.setattr("src.rysowanie.pole_do_rysowania", lambda klucz, pedzel: kreski)
+    strona = AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=120).run()
+    assert not strona.exception
+    nauka = strona.session_state["ostatni"]
+    assert nauka["siec"].warstwy == [784, 8, 6, 10]
+    assert torch.equal(nauka["stan"]["es"]["wagi"], wagi["es", 0])
+    assert len([m for m in strona.markdown if ": to **" in m.value]) == 4
+
+
 def test_nauczone_sieci_wracaja_po_ponownym_otwarciu(strona):
     strona.selectbox[1].select("ksiezyce")
     strona.select_slider[0].set_value(1000)
-    strona.radio[0].set_value("Szybko")
+    tempo(strona).set_value("Szybko")
     strona.button[0].click().run()
     next(b for b in strona.button if b.label.startswith("Naucz")).click().run()
     przed = strona.session_state["ostatni"]
     assert len(zapis.zapisane()) == 2  # pierwsza nauka i nauka z nowymi punktami
 
-    nowa = AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=60).run()
+    nowa = AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=120).run()
     assert not nowa.exception
     po = nowa.session_state["ostatni"]
     assert len(po["dane"].x) == 300
     assert torch.equal(przed["dane"].x, po["dane"].x)
-    for metoda in METODY:
+    for metoda in DOMYSLNE:
         assert torch.equal(przed["stan"][metoda]["wagi"], po["stan"][metoda]["wagi"])
     assert [m.value for m in nowa.metric] == [m.value for m in strona.metric]
 
@@ -121,6 +145,22 @@ def test_nauczone_sieci_wracaja_po_ponownym_otwarciu(strona):
     lista.select_index(1).run()
     assert not nowa.exception
     assert len(nowa.session_state["ostatni"]["dane"].x) == 200
+
+
+def test_start_z_wlacznikami_uczy_trzy_metody_i_zapisuje(strona):
+    strona.selectbox[1].select("ksiezyce")
+    next(r for r in strona.radio if r.label == "Rodzaj neuronów").set_value("skok").run()
+    strona.select_slider[0].set_value(1000)
+    tempo(strona).set_value("Szybko")
+    strona.button[0].click().run()
+    assert not strona.exception
+    przed = strona.session_state["ostatni"]
+    assert list(przed["stan"]) == ["adam", "adam_zastepczy", "ga"]
+
+    nowa = AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=120).run()
+    assert not nowa.exception
+    assert nowa.session_state["ostatni"]["siec"].aktywacja == "skok"
+    assert [m.value for m in nowa.metric][1:] == [m.value for m in strona.metric][1:]
 
 
 def przykladowa_nauka(dane):
@@ -145,7 +185,7 @@ def test_uszkodzony_plik_i_wlasna_nazwa_nie_psuja_strony():
     zapis.zapisz(przykladowa_nauka(Ksiezyce(0)))
     zapis.zapisane()[0].rename(zapis.FOLDER / "moja_siec.pt")
     (zapis.FOLDER / "cyfry_2410wag_5000ewaluacji_ziarno0_abc.pt").write_bytes(b"zepsute")
-    strona = AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=60).run()
+    strona = AppTest.from_file(str(GLOWNY / "app.py"), default_timeout=120).run()
     assert not strona.exception
     assert "Nie udało się wczytać" in strona.warning[0].value
     assert strona.session_state["ostatni"]["zadanie"] == "ksiezyce"  # starszy, dobry plik
