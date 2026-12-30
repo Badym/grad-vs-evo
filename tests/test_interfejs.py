@@ -6,12 +6,12 @@ import pytest
 import torch
 from streamlit.testing.v1 import AppTest
 
-from src import hodowla, obrazy, podglad_jazdy, zapis
+from src import hodowla, obrazy, podglad_jazdy, podglad_labiryntu, zapis
 from src.eksperyment import uruchom
 from src.metody import METODY, WSPOLNA_SIEC
 from src.na_zywo import ucz_na_zywo
 from src.siec import Siec
-from src.zadania import ZADANIA
+from src.zadania import NAZWY_ZADAN, ZADANIA
 from src.zadania.ksiezyce import Ksiezyce
 
 GLOWNY = Path(__file__).parent.parent
@@ -25,6 +25,7 @@ def osobny_folder_na_zapis(tmp_path, monkeypatch):
     monkeypatch.setattr(podglad_jazdy, "FOLDER", tmp_path / "autko")
     monkeypatch.setattr(hodowla, "FOLDER", tmp_path / "hodowla")
     monkeypatch.setattr(obrazy, "FOLDER", tmp_path / "obraz")
+    monkeypatch.setattr(podglad_labiryntu, "FOLDER", tmp_path / "labirynt")
 
 
 @pytest.fixture
@@ -46,11 +47,8 @@ def test_strona_pokazuje_wszystkie_porownania(strona):
         assert not strona.exception
 
 
-# Autko i obraz mają osobne zakładki i osobne testy (test_autko.py, test_obraz.py).
-NA_ZYWO = [z for z in ZADANIA if not z.startswith(("autko", "obraz"))]
-
-
-@pytest.mark.parametrize("zadanie", NA_ZYWO)
+# Autko, obraz i labirynt mają osobne zakładki i osobne testy.
+@pytest.mark.parametrize("zadanie", NAZWY_ZADAN)
 def test_start_uczy_i_wynik_zostaje_na_ekranie(strona, zadanie):
     strona.selectbox[1].select(zadanie)
     strona.select_slider[0].set_value(1000)

@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 import torch
 
+import run
 from src.doliczanie import uruchom_brakujace
 from src.eksperyment import opis_uruchomienia, podsumuj, uruchom
 from src.metody import METODY, WSPOLNA_SIEC
@@ -320,6 +321,21 @@ def test_statystyka_odroznia_przewage_od_przypadku(przewaga, istotna):
     test = porownaj_metody(wyniki, 90, 30).iloc[0]
     assert (test["p_wilcoxon"] < 0.05) == istotna
     assert (test["p_z_poprawka"] < 0.05) == istotna
+
+
+@pytest.mark.parametrize("rodzaj", run.DO_DOLICZANIA)
+def test_po_awarii_nie_zostaje_opis_od_starych_tabel(rodzaj, tmp_path):
+    """Inaczej --dolicz uznałoby nowe tabele za policzone ze starymi ustawieniami."""
+    opis = tmp_path / "opis.json"
+    opis.write_text("stary")
+
+    class PelnyDysk:
+        def to_csv(self, *_, **__):
+            raise OSError("brak miejsca")
+
+    with pytest.raises(OSError):
+        run.RODZAJE[rodzaj]({}, tmp_path, tmp_path, lambda *_: (PelnyDysk(),) * 3 + ({},))
+    assert not opis.exists()
 
 
 def test_poprawka_holma():

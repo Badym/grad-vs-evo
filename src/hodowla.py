@@ -4,6 +4,7 @@ Każdy obraz to jedna sieć z porównania E8. Człowiek wybiera te, które mu si
 a sieci, które je malują, zostają rodzicami. Pomysł jest z Picbreedera (Secretan i in., 2011).
 """
 
+import hashlib
 from functools import cache
 from pathlib import Path
 
@@ -23,6 +24,14 @@ ILE = 12  # obrazów w jednym pokoleniu
 NAJWYZEJ_BEZ_ZMIAN = 6  # żeby zawsze było miejsce na dzieci
 LOSOWE = "losowe"
 SILY = {"Małe": 0.05, "Średnie": 0.1, "Duże": 0.2}  # o ile mutacja zmienia wagi
+
+
+def nazwa(start):
+    """Pod tą nazwą hodowla jest zapisana. Każde własne zdjęcie ma swoją."""
+    if start != obrazy.WLASNE:
+        return start
+    kolory = obrazy.ostatnie_wlasne().numpy().tobytes()
+    return f"{start}_{hashlib.sha256(kolory).hexdigest()[:10]}"
 
 
 def zacznij(start, licznik=0):
@@ -85,13 +94,13 @@ def _szybko_naucz(zadanie):
     return wagi
 
 
-def zapisz(start, hodowla):
-    zapisz_bezpiecznie(FOLDER / f"{start}.pt", hodowla)
+def zapisz(nazwa, hodowla):
+    zapisz_bezpiecznie(FOLDER / f"{nazwa}.pt", hodowla)
 
 
-def wczytaj(start):
-    """Ostatnia hodowla z tego obrazu albo None, gdy jeszcze jej nie było."""
+def wczytaj(nazwa):
+    """Ostatnia hodowla o tej nazwie albo None, gdy jeszcze jej nie było."""
     try:
-        return torch.load(FOLDER / f"{start}.pt", weights_only=True)  # tylko liczby
+        return torch.load(FOLDER / f"{nazwa}.pt", weights_only=True)  # tylko liczby
     except Exception:  # nie ma pliku albo jest uszkodzony: strona ma działać dalej
         return None

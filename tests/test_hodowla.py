@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 from src import hodowla, obrazy, podglad_jazdy, strona_hodowla, zapis
 from src.hodowla import ILE, LOSOWE, NAJWYZEJ_BEZ_ZMIAN, SIEC
 from src.zadania import ZADANIA
+from src.zadania.obraz import BOK
 
 GLOWNY = Path(__file__).parent.parent
 
@@ -73,6 +74,22 @@ def test_hodowla_zapisuje_sie_i_wraca():
     assert wczytana["pokolenia"][0]["wybrane"] == [2, 5]
     (hodowla.FOLDER / f"{LOSOWE}.pt").write_bytes(b"zepsute")
     assert hodowla.wczytaj(LOSOWE) is None
+
+
+def test_nowe_zdjecie_zaczyna_nowa_hodowle_a_stara_zostaje(monkeypatch):
+    czarne = torch.zeros(BOK * BOK, 3)
+    zdjecia = {"pierwsze": czarne, "drugie": czarne + 1}
+    wagi = SIEC.losowe_wagi(1, torch.Generator())
+    obecne = ["pierwsze"]
+    monkeypatch.setattr(obrazy, "ostatnie_wlasne", lambda: zdjecia[obecne[0]])
+    monkeypatch.setattr(hodowla, "_szybko_naucz", lambda zadanie: wagi)
+    monkeypatch.setattr(st, "session_state", {"start_hodowli": obrazy.WLASNE})
+    strona_hodowla._zmien(lambda stara: hodowla.nastepne(stara, [0], 0.1))
+    obecne[0] = "drugie"
+    assert len(strona_hodowla._obecna(obrazy.WLASNE)["pokolenia"]) == 1
+    obecne[0] = "pierwsze"
+    st.session_state["hodowle"].clear()  # jak po ponownym otwarciu strony
+    assert len(strona_hodowla._obecna(obrazy.WLASNE)["pokolenia"]) == 2
 
 
 def test_zakladka_pokazuje_droge_cofa_i_zaczyna_od_nowa():

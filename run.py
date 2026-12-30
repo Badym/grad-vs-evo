@@ -89,8 +89,14 @@ def wszystko_od_nowa(licz, config, folder, surowe):
     return licz(config)
 
 
+def zapomnij_opis(surowe):
+    """Przed zapisem nowych tabel: po awarii stary opis nie może udawać, że do nich pasuje."""
+    (surowe / "opis.json").unlink(missing_ok=True)
+
+
 def porownanie_skalowalnosci(config, folder, surowe, policz=wszystko_od_nowa):
     wyniki, strojenie, tabela, _ = policz(uruchom_skalowalnosc, config, folder, surowe)
+    zapomnij_opis(surowe)
     wyniki.to_csv(surowe / "przebieg.csv", index=False)
     strojenie.to_csv(folder / "strojenie.csv", index=False)
     tabela.to_csv(folder / "podsumowanie.csv", index=False)
@@ -114,6 +120,7 @@ def porownanie_skalowalnosci(config, folder, surowe, policz=wszystko_od_nowa):
 
 def porownanie_jednej_sieci(config, folder, surowe, policz=wszystko_od_nowa):
     wyniki, strojenie, tabela, wagi = policz(uruchom_strojone, config, folder, surowe)
+    zapomnij_opis(surowe)
     torch.save(wagi, surowe / "wagi.pt")
     wyniki.to_csv(surowe / "przebieg.csv", index=False)
     strojenie.to_csv(folder / "strojenie.csv", index=False)

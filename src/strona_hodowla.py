@@ -98,7 +98,7 @@ def pokaz_hodowle():
     siatka(
         key="hodowla",
         data={
-            "numer": f"{start}-{obecna['licznik']}-{len(pokolenia)}",
+            "numer": f"{hodowla.nazwa(start)}-{obecna['licznik']}-{len(pokolenia)}",
             "obrazy": [adres_png(o) for o in namaluj(SIEC, pokolenia[-1]["osobniki"], MALY)],
         },
         on_wybrane_change=_po_wyborze,
@@ -137,18 +137,19 @@ def _pokaz_droge(pokolenia):
 def _obecna(start):
     """Hodowla z tej wizyty, zapisana wcześniej albo zupełnie nowa."""
     hodowle = st.session_state.setdefault("hodowle", {})
-    if start not in hodowle:
+    nazwa = hodowla.nazwa(start)
+    if nazwa not in hodowle:
         with st.spinner("Przygotowuję pierwsze obrazy"):
-            hodowle[start] = hodowla.wczytaj(start) or hodowla.zacznij(start)
-    return hodowle[start]
+            hodowle[nazwa] = hodowla.wczytaj(nazwa) or hodowla.zacznij(start)
+    return hodowle[nazwa]
 
 
 def _zmien(jak):
     """Zmienia obecną hodowlę funkcją `jak` i od razu ją zapisuje."""
     start = st.session_state["start_hodowli"]
-    nowa = jak(_obecna(start))
-    st.session_state["hodowle"][start] = nowa
-    hodowla.zapisz(start, nowa)
+    nazwa, nowa = hodowla.nazwa(start), jak(_obecna(start))
+    st.session_state["hodowle"][nazwa] = nowa
+    hodowla.zapisz(nazwa, nowa)
 
 
 def _po_wyborze():
