@@ -14,3 +14,8 @@ ga,sila_mutacji,0.003,1.4169224500656128,False
 ga,sila_mutacji,0.01,1.3135968844095867,True
 ga,sila_mutacji,0.03,1.70242706934611,False
 ga,sila_mutacji,0.1,2.3220980167388916,False
+sgd,krok_uczenia,0.01,0.8389423886934916,False
+sgd,krok_uczenia,0.03,0.8389095266660055,False
+sgd,krok_uczenia,0.1,0.8387552897135416,False
+sgd,krok_uczenia,0.3,0.8302604556083679,True
+sgd,krok_uczenia,1.0,0.8318998614947001,False

@@ -14,27 +14,32 @@ import pandas as pd
 import torch
 
 from src.eksperyment import podsumuj, uruchom
-from src.metody import METODY
-from src.siec import Siec
+from src.metody import METODY, siec_dla
 from src.zadania import ZADANIA
 
 PROCESY = 5  # ile powtórzeń liczyć naraz (każde na jednym rdzeniu)
 
 
 def uruchom_skalowalnosc(config):
-    """Zwraca przebiegi uczenia, tabelę strojenia i podsumowanie."""
+    """Zwraca przebiegi uczenia, tabelę strojenia, podsumowanie i pusty słownik wag:
+    przy tylu sieciach końcowe wagi nie są zapisywane."""
     sieci = {ukryte: warstwy(config, ukryte) for ukryte in config["ukryte"]}
-    wyniki, strojenie, podsumowanie, _, _ = _policz(config, sieci)
-    return wyniki, strojenie, podsumowanie
+    wyniki, strojenie, podsumowanie, _ = _policz(config, sieci)
+    return wyniki, strojenie, podsumowanie, {}
 
 
 def uruchom_strojone(config):
-    """To samo dla jednej sieci. Zwraca też wybrane ustawienia i końcowe wagi."""
-    *tabele, wybrane, wagi_koncowe = _policz(config, {0: config["siec"]})
+    """To samo dla jednej sieci. Zwraca też końcowe wagi każdego powtórzenia."""
+    *tabele, wagi_koncowe = _policz(config, {0: config["siec"]})
     wyniki, strojenie, podsumowanie = (t.drop(columns="ukryte") for t in tabele)
-    metody = {metoda: wybrane[0, metoda] for metoda in config["strojenie"]["metody"]}
     wagi_koncowe = {(m, z): wagi for (_, m, z), wagi in wagi_koncowe.items()}
-    return wyniki, strojenie, podsumowanie, metody, wagi_koncowe
+    return wyniki, strojenie, podsumowanie, wagi_koncowe
+
+
+def wybrane_ustawienia(strojenie):
+    """Co wygrało w strojeniu, np. {"adam": {"krok_uczenia": 0.01}}."""
+    wybrane = _najlepsze_ustawienia(strojenie.assign(ukryte=0))
+    return {metoda: ustawienia for (_, metoda), ustawienia in wybrane.items()}
 
 
 def _policz(config, sieci):
@@ -58,18 +63,15 @@ def _policz(config, sieci):
 
     linie = []
     for ukryte, dane in wyniki.groupby("ukryte"):
-        siec = Siec(sieci[ukryte], config.get("aktywacja", "tanh"))
         tabela = podsumuj(dane, config["prog"])
-        tabela["czas_s"] = [
-            _zmierz_czas(config, siec, metoda, wybrane[ukryte, metoda])
-            for metoda in tabela["metoda"]
-        ]
         tabela.insert(1, "ukryte", ukryte)
-        tabela.insert(2, "wagi", siec.liczba_wag)
+        wagi = [siec_dla(metoda, sieci[ukryte]).liczba_wag for metoda in tabela["metoda"]]
+        tabela.insert(2, "wagi", wagi)
         linie.append(tabela)
-    print("  pomiar czasu: gotowe")
     podsumowanie = pd.concat(linie, ignore_index=True)
-    return wyniki, strojenie, podsumowanie, wybrane, wagi_koncowe
+    podsumowanie["czas_s"] = zmierz_czasy(config, strojenie, podsumowanie)
+    print("  pomiar czasu: gotowe")
+    return wyniki, strojenie, podsumowanie, wagi_koncowe
 
 
 def warstwy(config, ukryte):
@@ -95,8 +97,8 @@ def _strojenie(pula, config, sieci):
     tabela = pd.DataFrame(linie, columns=kolumny)
     klucz = ["ukryte", "metoda", "ustawienie", "wartosc"]
     srednie = tabela.groupby(klucz, as_index=False)["blad_wal"].mean()
-    najmniejszy = srednie.groupby(["ukryte", "metoda"])["blad_wal"].transform("min")
-    srednie["wybrane"] = srednie["blad_wal"] == najmniejszy
+    najlepsze = srednie.groupby(["ukryte", "metoda"])["blad_wal"].idxmin()  # remis: pierwsze
+    srednie["wybrane"] = srednie.index.isin(najlepsze)
     return srednie
 
 
@@ -107,8 +109,14 @@ def _najlepsze_ustawienia(strojenie):
     }
 
 
+def _niestrojone(config, metoda):
+    """Ustawienia z pliku config.yaml, które są takie same w każdej próbie."""
+    return config["strojenie"].get("stale", {}).get(metoda, {})
+
+
 def _jedno_uczenie(praca):
     config, ukryte, siec, metoda, ustawienia, ziarno = praca
+    ustawienia = _niestrojone(config, metoda) | ustawienia
     wyniki, _, wagi_koncowe = uruchom(
         {
             "zadanie": config["zadanie"], "siec": siec, "budzet": config["budzet"],
@@ -122,11 +130,24 @@ def _jedno_uczenie(praca):
     return wyniki, {klucz: wagi.numpy() for klucz, wagi in wagi_koncowe.items()}
 
 
+def zmierz_czasy(config, strojenie, podsumowanie):
+    """Czas całego budżetu dla każdego wiersza podsumowania, wszystko w jednej serii."""
+    if "ukryte" not in podsumowanie:
+        strojenie, podsumowanie = (t.assign(ukryte=0) for t in (strojenie, podsumowanie))
+    wybrane, czasy = _najlepsze_ustawienia(strojenie), []
+    for ukryte, metoda in zip(podsumowanie["ukryte"], podsumowanie["metoda"]):
+        ksztalt = config.get("siec") or warstwy(config, ukryte)
+        siec = siec_dla(metoda, ksztalt, config.get("aktywacja", "tanh"))
+        czasy.append(_zmierz_czas(config, siec, metoda, wybrane[ukryte, metoda]))
+    return czasy
+
+
 def _zmierz_czas(config, siec, metoda, ustawienia):
     """Mierzy krótki kawałek uczenia i przelicza na cały budżet (w sekundach)."""
     torch.set_num_threads(1)
     probka = config.get("probka_czasu", 1000)  # ile ewaluacji mierzyć
     zadanie = ZADANIA[config["zadanie"]]()
+    ustawienia = _niestrojone(config, metoda) | ustawienia
     czasy = []
     for _ in range(3):  # mediana z trzech, żeby pojedyncze zacięcie nie przeszkadzało
         przebieg = METODY[metoda](siec, zadanie, 2 * probka, torch.Generator(), **ustawienia)

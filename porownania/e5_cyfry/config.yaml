@@ -15,5 +15,7 @@ strojenie:                        # tyle samo prób dla każdej metody
       krok_uczenia: [0.0003, 0.001, 0.003, 0.01, 0.03]
     adam_zastepczy:
       krok_uczenia: [0.0003, 0.001, 0.003, 0.01, 0.03]
-    ga:
+    ga:                           # algorytm genetyczny
       sila_mutacji: [0.003, 0.01, 0.03, 0.1, 0.3]
+    es:                           # strategia ewolucyjna
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1, 0.3]

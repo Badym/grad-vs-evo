@@ -13,16 +13,40 @@ import torch
 import yaml
 from matplotlib.figure import Figure
 
+from src.metody import WSPOLNA_SIEC
 from src.na_zywo import ucz_na_zywo
 from src.rysowanie import na_obrazek, pole_do_rysowania
 from src.siec import Siec
-from src.wykresy import GRUPY, STYL, rysuj_obrazki, rysuj_podzial, rysuj_pomylki
-from src.zadania import ZADANIA
+from src.strona_autko import pokaz_autko
+from src.strona_hodowla import pokaz_hodowle
+from src.strona_labirynt import pokaz_labirynt
+from src.strona_obraz import pokaz_obraz
+from src.ucieczka import LABIRYNTY
+from src.wykresy import (
+    GRUPY,
+    OBRAZY,
+    STYL,
+    rysuj_obrazki,
+    rysuj_parzystosc,
+    rysuj_podzial,
+    rysuj_pomylki,
+)
+from src.zadania import NAZWY_ZADAN, ZADANIA
+from src.zadania.autko import PUNKTY
 from src.zapis import wczytaj, zapisane, zapisz
 
 POROWNANIA = Path(__file__).parent / "porownania"
 WYKRESY = [
+    ("obrazy.png", "Obrazy"),
+    ("malowanie.png", "Krok po kroku"),
+    ("twarz.png", "Twarz"),
+    ("trasy.png", "Trasy"),
+    ("wyniki.png", "Wyniki"),
+    ("miejsca.png", "Miejsca metod"),
     ("skalowalnosc.png", "Wielkość sieci"),
+    ("rozmiar.png", "Rozmiar sieci"),
+    ("sieci.png", "Znalezione sieci"),
+    ("przyspieszenie.png", "Wiele rdzeni"),
     ("przyklady.png", "Przykłady"),
     ("krzywe.png", "Przebieg uczenia"),
     ("czas.png", "Czas"),
@@ -34,14 +58,10 @@ WYKRESY = [
 ]
 # Ile sekund czekać po każdej klatce uczenia na żywo.
 TEMPO = {"Bardzo wolno": 1.2, "Wolno": 0.5, "Szybko": 0.0}
-NAZWY_ZADAN = {
-    "xor": "XOR", "ksiezyce": "Dwa księżyce", "iris": "Iris",
-    "wine": "Wine", "cancer": "Breast Cancer", "cyfry": "Odręczne cyfry",
-    "rysunki": "Bazgroły (Quick, Draw!)",
-}
 # Większe sieci potrzebują delikatniejszych ustawień.
-STARTOWE = {"neurony": 8, "budzet": 5000, "adam": 0.01, "ga": 0.3, "es": 0.1}
+STARTOWE = {"neurony": 8, "budzet": 5000, "adam": 0.01, "sgd": 0.3, "ga": 0.3, "es": 0.1}
 STARTOWE_ZADAN = {
+    "parzystosc": {"neurony": 10, "budzet": 10000, "sgd": 1.0, "ga": 0.1, "es": 0.3},
     "cyfry": {"neurony": 32, "ga": 0.03, "es": 0.03},
     "rysunki": {"neurony": 64, "budzet": 2000, "adam": 0.001, "ga": 0.01, "es": 0.01},
 }
@@ -97,11 +117,24 @@ def pokaz_przeglad(porownania):
     st.write("Mediana z powtórzeń. Im mniej ewaluacji i im wyższa trafność, tym lepiej.")
     wiersze = []
     for porownanie in porownania.values():
+        if porownanie["config"].get("rodzaj") in ("zbiorcze", "rdzenie"):  # inne tabele
+            continue
         for _, wynik in porownanie["wyniki"].iterrows():
-            wagi = wynik.get("wagi") or Siec(porownanie["config"]["siec"]).liczba_wag
+            wagi = wynik.get("wagi")
+            if wagi is None:
+                wagi = Siec(porownanie["config"]["siec"]).liczba_wag
+            nazwa = porownanie["nazwa"]
+            if "zadanie" in wynik:  # NEAT: jedno porównanie, wiele zadań
+                nazwa += f": {porownania[wynik['zadanie']]['nazwa']}"
+            if "punkty" in wynik:
+                nazwa += f", punkty {PUNKTY[wynik['punkty']]}"
+            if "labirynt" in wynik:
+                nazwa += f": {LABIRYNTY[wynik['labirynt']].lower()}"
+            if "obraz" in wynik:
+                nazwa += f": {OBRAZY[wynik['obraz']].lower()}".replace("\n", " ")
             wiersze.append(
                 {
-                    "Porównanie": porownanie["nazwa"],
+                    "Porównanie": nazwa,
                     "Wagi": liczba(wagi),
                     "Metoda": STYL[wynik["metoda"]][0],
                     "Ewaluacje do rozwiązania": liczba(wynik["ewaluacje_do_rozwiazania"]),
@@ -113,7 +146,10 @@ def pokaz_przeglad(porownania):
     st.dataframe(pd.DataFrame(wiersze), hide_index=True, width="stretch")
     st.caption(
         "Ewaluacja to jedno przejście jednej sieci w przód przez dane uczące. "
-        "Ustawienia metod były strojone na odręcznych cyfrach i bazgrołach, reszta to wyniki wstępne."
+        "W Autku trafność to średnia przejechana część okrążenia na nowych torach. "
+        "W Labiryncie to przebyta część drogi do mety. "
+        "W Obrazie i Szczegółach to podobieństwo na punktach, których sieć nie widziała. "
+        "W każdym porównaniu ustawienia metod są strojone, każda metoda dostaje tyle samo prób."
     )
 
 
@@ -144,8 +180,8 @@ def pokaz_na_zywo():
     st.write("Wybierz ustawienia i patrz, jak różne metody uczą tę samą sieć.")
     lewa, srodek, prawa = st.columns(3)
     zadanie = lewa.selectbox(
-        "Zadanie", list(ZADANIA), index=list(ZADANIA).index("ksiezyce"),
-        format_func=lambda z: NAZWY_ZADAN.get(z, z),
+        "Zadanie", list(NAZWY_ZADAN), index=list(NAZWY_ZADAN).index("ksiezyce"),
+        format_func=NAZWY_ZADAN.get,
     )
     aktywacja = lewa.radio(
         "Rodzaj neuronów", list(NEURONY), format_func=NEURONY.get, horizontal=True,
@@ -153,10 +189,13 @@ def pokaz_na_zywo():
     )
     startowe = STARTOWE | STARTOWE_ZADAN.get(zadanie, {})
     # W sieci z płynnymi neuronami gradient zastępczy niczym się nie różni od zwykłego.
-    do_wyboru = [m for m in STYL if aktywacja == "skok" or m != "adam_zastepczy"]
+    do_wyboru = [m for m in WSPOLNA_SIEC if aktywacja == "skok" or m != "adam_zastepczy"]
     metody = lewa.multiselect(
         "Metody", do_wyboru, format_func=lambda m: STYL[m][0],
-        default=[m for m in do_wyboru if m != "es" or zadanie == "rysunki"],
+        # Więcej metod można włączyć samemu, ale wtedy animacja jest mniej czytelna.
+        default=[
+            m for m in do_wyboru if m != "sgd" and (m != "es" or zadanie == "rysunki")
+        ],
     )
     neurony = srodek.slider("Neurony ukryte", 1, 128, startowe["neurony"])
     budzet = srodek.select_slider(
@@ -171,26 +210,32 @@ def pokaz_na_zywo():
     prawa.metric("Liczba wag w sieci", siec.liczba_wag)
 
     with st.expander("Ustawienia metod"):
-        a, b, c = st.columns(3)
+        a, b, c, d = st.columns(4)
         ustawienia_metod = {
             "adam": {
                 "krok_uczenia": a.select_slider(
-                    "Gradient: krok uczenia", [0.0003, 0.001, 0.003, 0.01, 0.03],
+                    "Adam: krok uczenia", [0.0003, 0.001, 0.003, 0.01, 0.03],
                     value=startowe["adam"],
                 )
             },
             "ga": {
-                "sila_mutacji": b.select_slider(
-                    "Ewolucja: siła mutacji", [0.003, 0.01, 0.03, 0.1, 0.3],
+                "sila_mutacji": c.select_slider(
+                    "Algorytm genetyczny: siła mutacji", [0.003, 0.01, 0.03, 0.1, 0.3],
                     value=startowe["ga"],
                     help="Przy większych sieciach lepiej działa słabsza mutacja.",
                 )
             },
         }
-        krok_es = c.select_slider(
+        krok_sgd = b.select_slider(
+            "SGD: krok uczenia", [0.03, 0.1, 0.3, 1.0, 3.0], value=startowe["sgd"],
+            help="SGD zwykle potrzebuje większego kroku niż Adam.",
+        )
+        krok_es = d.select_slider(
             "Strategia ewolucyjna: krok uczenia", [0.003, 0.01, 0.03, 0.1, 0.3],
             value=startowe["es"],
         )
+        if "sgd" in metody:
+            ustawienia_metod["sgd"] = {"krok_uczenia": krok_sgd}
         if "es" in metody:
             ustawienia_metod["es"] = {"krok_uczenia": krok_es}
         if aktywacja == "skok":
@@ -243,6 +288,8 @@ def pokaz_na_zywo():
             elif hasattr(dane, "OBRAZEK"):
                 pokaz_rysowanie(siec, dane, stan)
                 pokaz_wybrany_obrazek(siec, dane, stan)
+            elif nauka["zadanie"] == "parzystosc":
+                pokaz_wlasny_uklad(siec, dane, stan)
             else:
                 pokaz_wlasny_przyklad(siec, dane, stan)
     st.caption(
@@ -312,7 +359,7 @@ def pokaz_stan(nauka):
         f"przykładów do nauki: {len(zadanie.x)}: "
         f"{liczba(ewaluacje)} z {liczba(budzet)} ewaluacji",
     )
-    # XOR ma tylko 4 przykłady, więc sieć widzi wszystkie i nie ma czego nazwać nowym.
+    # XOR i parzystość: sieć widzi wszystkie przykłady i nie ma czego nazwać nowym.
     sa_nowe = zadanie.x_test is not zadanie.x
     nazwa_trafnosci = "Trafność na nowych" if sa_nowe else "Trafność"
     if sa_nowe:
@@ -335,11 +382,18 @@ def pokaz_stan(nauka):
             rysuj_podzial(rysunek.subplots(), siec, s["wagi"], zadanie, wielkosc)
         elif hasattr(zadanie, "OBRAZEK"):
             rysuj_obrazki(rysunek, siec, s["wagi"], zadanie)
+        elif nauka["zadanie"] == "parzystosc":
+            rysuj_parzystosc(rysunek.subplots(), siec, s["wagi"], zadanie)
         else:
             rysuj_pomylki(rysunek.subplots(), siec, s["wagi"], zadanie)
         kolumna.pyplot(rysunek)
     if hasattr(zadanie, "OBRAZEK"):
         st.caption("Nad obrazkiem jest odpowiedź sieci. Czerwony krzyżyk to pomyłka.")
+    elif nauka["zadanie"] == "parzystosc":
+        st.caption(
+            "Wszystkie 32 układy. Zielone tło: sieć mówi, że liczba jedynek jest parzysta, "
+            "fioletowe: że nieparzysta. Czerwona kreska to pomyłka."
+        )
     elif zadanie.WEJSCIA > 2:
         st.caption(
             "Kolorowe znaki to dane testowe, a czerwone kółko to pomyłka sieci. Sieć widzi "
@@ -435,6 +489,27 @@ def pokaz_nowe_dane(siec, zadanie, budzet, stan):
         kolumna.pyplot(rysunek)
     if nowe is not None:
         st.caption("Czerwone kółko to pomyłka: sieć przypisała punkt do złej grupy.")
+
+
+def pokaz_wlasny_uklad(siec, zadanie, stan):
+    """Użytkownik ustawia zera i jedynki, a sieci mówią, czy jedynek jest nieparzyście."""
+    st.divider()
+    st.subheader("Ustaw własny układ")
+    st.write("Włącz kilka jedynek i zobacz, co odpowiedzą sieci. Teraz już się nie uczą.")
+    kolumny = st.columns(zadanie.WEJSCIA)
+    uklad = [k.toggle(f"Liczba {nr}", nr == 1) for nr, k in enumerate(kolumny, 1)]
+    st.write(
+        f"Jedynek: **{sum(uklad)}**, czyli dobra odpowiedź to "
+        f"**{('parzysta', 'nieparzysta')[sum(uklad) % 2]}**."
+    )
+    x = torch.tensor([uklad], dtype=torch.float32)
+    for kolumna, (metoda, s) in zip(st.columns(max(2, len(stan))), stan.items()):
+        szansa = torch.sigmoid(siec.policz(s["wagi"], x)).item()
+        odpowiedz = ("parzysta", "nieparzysta")[int(szansa > 0.5)]
+        kolumna.markdown(
+            f"**{STYL[metoda][0]}**: **{odpowiedz}**, "
+            f"pewność {procent(max(szansa, 1 - szansa))}"
+        )
 
 
 def pokaz_wlasny_przyklad(siec, zadanie, stan):
@@ -572,7 +647,10 @@ Jeden uczeń z nauczycielem.
 1. Sieć odpowiada na przykłady.
 2. Liczymy błąd.
 3. Propagacja wsteczna mówi, w którą stronę przekręcić każdą wagę.
-4. Adam poprawia wszystkie wagi naraz.
+4. SGD albo Adam poprawia wszystkie wagi naraz.
+
+**SGD** zawsze kręci według tej samej prostej zasady. **Adam** pamięta poprzednie kroki
+i dobiera wielkość kroku osobno dla każdej wagi.
 """
     )
     prawa.markdown(
@@ -594,6 +672,13 @@ Druga odmiana ewolucji. Zamiast 50 różnych uczniów jest jeden i 50 jego lekko
 kopii. Uczeń przesuwa się w stronę tych kopii, którym poszło najlepiej, i tak w kółko.
 Tu też nie ma nauczyciela: liczy się tylko to, która kopia wypadła lepiej od innych.
 
+#### NEAT: sieć, która sama się buduje
+Zwykle to człowiek wybiera, ile neuronów ma sieć. NEAT zaczyna od najmniejszej możliwej,
+w której wejścia są połączone wprost z odpowiedzią. Mutacja zmienia nie tylko wagi, ale czasem
+dokłada nowy neuron albo nowe połączenie. Nowy pomysł na początku zwykle działa gorzej, więc
+sieci są dzielone na **gatunki**: każda konkuruje najpierw z podobnymi do siebie i ma czas się
+poprawić. Wynik jest w zakładce Wyniki, bo NEAT nie używa tej samej sieci co inne metody.
+
 #### Gdy neurony są włącznikami
 Gradient potrzebuje neuronów, które zmieniają się płynnie, jak ściemniacz światła. Włącznik
 daje tylko -1 albo 1: mała zmiana wagi zwykle nic nie zmienia, więc nie wiadomo, w którą
@@ -602,13 +687,50 @@ stronę kręcić. Zwykły gradient uczy wtedy tylko ostatnią warstwę.
 - **Gradient zastępczy** to sztuczka: przy liczeniu gradientu udajemy, że włącznik to ściemniacz.
 - **Ewolucji** to nie przeszkadza, bo patrzy tylko na to, która sieć wypadła najlepiej.
 
+#### Gdy nie ma klucza odpowiedzi
+Autko na torze dostaje tylko punkty za jazdę. Nikt mu nie mówi, który ruch był zły.
+
+- **Gradient (REINFORCE)** próbuje lekko zmienionych ruchów. Te, po których było więcej punktów
+  niż zwykle, sieć robi potem częściej, a te gorsze rzadziej.
+- **Ewolucja** działa bez żadnych zmian: patrzy tylko na końcowy wynik każdego autka.
+- **Losowanie** to punkt odniesienia: żadnej nauki, tylko nowe losowe sieci i pamiętanie
+  najlepszej. Pokazuje, ile daje samo szczęście.
+
+#### Gdy punkty prowadzą w pułapkę
+Robot w labiryncie dostaje punkty za to, jak blisko mety skończył. Czasem najbliżej jest
+w ślepym zaułku, tuż za ścianą. Żeby naprawdę dojść, trzeba się najpierw oddalić, czyli
+stracić punkty.
+
+- **Kto goni za punktami**, wchodzi w zaułek i trudno mu stamtąd wyjść, bo każdy ruch
+  z powrotem wygląda na gorszy.
+- **Kto szuka nowości**, dostaje punkty za dojście tam, gdzie nikt jeszcze nie był. W zaułku
+  po chwili nie ma już nic nowego, więc idzie dalej, aż w końcu trafia na metę.
+
+#### Gdy sieć maluje obraz
+Sieć dostaje miejsce na obrazku i ma podać kolor. Ma tylko ok. 1500 wag, a obraz to ponad
+12 tysięcy liczb, więc nie może po prostu zapamiętać każdego punktu: musi znaleźć regułę.
+
+- **Gradient** dostaje podpowiedź dla każdej wagi i każdego punktu, więc szybko dopracowuje szczegóły.
+- **Ewolucja** dostaje jedną liczbę na cały obraz: jak bardzo jest podobny. Najpierw łapie więc
+  duże plamy koloru, a szczegóły przychodzą jej z trudem. Gdy oczy i uśmiech buźki liczą się
+  w ocenie 10 razy mocniej, maluje je dużo wyraźniej.
+
+#### Gdy nie ma nawet punktów: hodowla
+W zakładce Hodowla obrazy ocenia człowiek. Nie da się napisać wzoru na to, co się komuś podoba,
+więc gradient nie ma z czego policzyć podpowiedzi. Ewolucji wystarczy, że ktoś wskaże najlepszych.
+
+Obie metody mogą też współpracować: gradient maluje buźkę, a ewolucja robi z niej odmiany.
+
 #### Słowniczek
 - **Ewaluacja**: jedna sieć raz odpowiada na wszystkie przykłady uczące. Obie metody
   mają ich tyle samo.
 - **Trafność na nowych**: ile odpowiedzi jest dobrych na danych, których sieć nie
-  widziała. XOR ma tylko 4 przykłady, więc tam nowych danych nie ma.
+  widziała. W XOR i parzystości sieć widzi wszystkie przykłady, więc nowych danych nie ma.
 - **Próbny egzamin (walidacja)**: osobne dane, które podpowiadają, kiedy przestać uczyć.
+- **Strojenie**: wybór ustawień, np. wielkości kroku. Każda metoda dostaje tyle samo prób.
 - **Przeuczenie**: na danych uczących jest coraz lepiej, a na nowych coraz gorzej.
+- **Rdzeń**: część procesora, która liczy samodzielnie. Ewolucja może oceniać różne sieci
+  na różnych rdzeniach naraz.
 - **Ziarno**: numer losowania. To samo ziarno daje zawsze ten sam wynik.
 """
     )
@@ -620,8 +742,11 @@ def main():
     st.caption("Porównanie dwóch sposobów uczenia sieci neuronowych")
 
     porownania = wczytaj_porownania()
-    przeglad, wyniki, na_zywo, wyjasnienie = st.tabs(
-        ["Przegląd", "Wyniki", "Na żywo", "Jak to działa"]
+    przeglad, wyniki, na_zywo, autko, labirynt, obraz, hodowla, wyjasnienie = st.tabs(
+        [
+            "Przegląd", "Wyniki", "Na żywo", "Autko", "Labirynt", "Obraz", "Hodowla",
+            "Jak to działa",
+        ]
     )
     with przeglad:
         pokaz_przeglad(porownania)
@@ -629,6 +754,22 @@ def main():
         pokaz_wyniki(porownania)
     with wyjasnienie:
         pokaz_wyjasnienie()
+    with autko:
+        pokaz_autko(
+            lambda tabela, budzet: wykres_na_zywo(
+                tabela, "Trafność", "Przejechana część okrążenia na nowych torach", budzet
+            )
+        )
+    with labirynt:
+        pokaz_labirynt()
+    with obraz:
+        pokaz_obraz(
+            lambda tabela, budzet: wykres_na_zywo(
+                tabela, "Trafność", "Podobieństwo na nowych punktach", budzet
+            )
+        )
+    with hodowla:
+        pokaz_hodowle()
     with na_zywo:  # na końcu, bo uczenie trwa, a reszta strony ma być już gotowa
         pokaz_na_zywo()
 

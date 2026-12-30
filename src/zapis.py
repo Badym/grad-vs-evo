@@ -37,11 +37,15 @@ def zapisz(nauka):
         f"{nauka['zadanie']}_{siec.liczba_wag}wag_{nauka['budzet']}ewaluacji_"
         f"ziarno{nauka['ziarno']}_{skrot.hexdigest()[:8]}.pt"
     )
-    FOLDER.mkdir(exist_ok=True)
-    # Najpierw plik tymczasowy: przerwany zapis nie zepsuje poprzedniej wersji.
-    tymczasowy = FOLDER / (nazwa + ".tmp")
+    zapisz_bezpiecznie(FOLDER / nazwa, tresc)
+
+
+def zapisz_bezpiecznie(plik, tresc):
+    """Najpierw plik tymczasowy: przerwany zapis nie zepsuje poprzedniej wersji."""
+    plik.parent.mkdir(parents=True, exist_ok=True)
+    tymczasowy = plik.with_name(plik.name + ".tmp")
     torch.save(tresc, tymczasowy)
-    tymczasowy.replace(FOLDER / nazwa)
+    tymczasowy.replace(plik)
 
 
 def zapisz_z_porownania(config, wyniki, wagi_koncowe):

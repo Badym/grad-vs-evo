@@ -1,5 +1,4 @@
 tytul: "Bazgroły: rysunki z gry Quick, Draw!"
-rodzaj: strojone
 zadanie: rysunki                  # 10 rzeczy, np. kot, rower, gitara; obrazki 28 na 28
 siec: [784, 64, 32, 10]           # dwie warstwy ukryte, razem 52 650 wag
 budzet: 10000                     # ile ewaluacji (przejść sieci w przód) ma każda metoda
@@ -13,7 +12,9 @@ strojenie:                        # tyle samo prób dla każdej metody
   metody:
     adam:
       krok_uczenia: [0.0001, 0.0003, 0.001, 0.003, 0.01]
-    ga:
+    sgd:                          # najprostszy gradient, na wszystkich danych naraz
+      krok_uczenia: [0.01, 0.03, 0.1, 0.3, 1.0]
+    ga:                           # algorytm genetyczny
       sila_mutacji: [0.001, 0.003, 0.01, 0.03, 0.1]
     es:                           # strategia ewolucyjna
       krok_uczenia: [0.001, 0.003, 0.01, 0.03, 0.1]

@@ -2,16 +2,18 @@
 
 import numpy as np
 import pandas as pd
-from scipy.stats import t, wilcoxon
+from scipy.stats import friedmanchisquare, studentized_range, t, wilcoxon
 
 
-def porownaj_metody(wyniki, ile_nauki, ile_testu):
+def porownaj_metody(wyniki, ile_nauki, ile_testu, wzgledem=None):
     """Porównuje trafność każdej pary metod na tych samych podziałach danych.
+    Z podaną metodą `wzgledem` porównuje tylko ją z każdą z pozostałych.
 
     Dwa testy; p poniżej 0,05 zwykle uznaje się za różnicę istotną:
     - Wilcoxona: zakłada, że powtórzenia są niezależne,
     - t z poprawką (Nadeau, Bengio 2003): uwzględnia, że każde powtórzenie dzieli
       te same dane, więc powtórzenia są do siebie podobne. Jest ostrożniejszy.
+    Oba p są już po poprawce Holma, bo przy wielu parach łatwiej o przypadkową różnicę.
     """
     wybrane = wyniki.loc[wyniki.groupby(["metoda", "ziarno"])["blad_wal"].idxmin()]
     tabela = wybrane.pivot(index="ziarno", columns="metoda", values="trafnosc")
@@ -19,6 +21,8 @@ def porownaj_metody(wyniki, ile_nauki, ile_testu):
     linie = []
     for nr, a in enumerate(metody):
         for b in metody[nr + 1 :]:
+            if wzgledem and wzgledem not in (a, b):
+                continue
             # Zaokrąglenie, żeby np. 29/30 - 29/30 było dokładnym zerem.
             roznice = (tabela[a] - tabela[b]).round(9)
             linie.append(
@@ -33,7 +37,18 @@ def porownaj_metody(wyniki, ile_nauki, ile_testu):
                     "p_z_poprawka": _t_z_poprawka(roznice, ile_testu / ile_nauki),
                 }
             )
-    return pd.DataFrame(linie)
+    testy = pd.DataFrame(linie)
+    if testy.empty:  # jedna metoda, więc nie ma żadnej pary
+        return testy
+    for kolumna in ("p_wilcoxon", "p_z_poprawka"):
+        testy[kolumna] = _holm(testy[kolumna])
+    return testy
+
+
+def _holm(p):
+    """Najmniejsze p mnoży przez liczbę par, następne przez o jeden mniej i tak dalej."""
+    rosnaco = p.sort_values()
+    return (rosnaco * np.arange(len(p), 0, -1)).cummax().clip(upper=1)
 
 
 def _t_z_poprawka(roznice, test_do_nauki):
@@ -43,3 +58,19 @@ def _t_z_poprawka(roznice, test_do_nauki):
         return 1.0 if roznice.mean() == 0 else 0.0
     wynik = roznice.mean() / np.sqrt((1 / ile + test_do_nauki) * wariancja)
     return 2 * t.sf(abs(wynik), ile - 1)
+
+
+def porownaj_na_zbiorach(trafnosci):
+    """Porównuje metody na wielu zbiorach naraz (Demšar 2006).
+
+    trafnosci: jeden wiersz to zbiór, jedna kolumna to metoda. Zwraca:
+    - miejsca metod na każdym zbiorze (1 to najlepsza, przy remisie średnia miejsc),
+    - p testu Friedmana: czy metody w ogóle się różnią,
+    - różnicę krytyczną Nemenyiego: o tyle muszą się różnić średnie miejsca dwóch metod,
+      żeby uznać jedną za lepszą.
+    """
+    miejsca = trafnosci.round(9).rank(axis=1, ascending=False)
+    p = friedmanchisquare(*trafnosci.round(9).to_numpy().T).pvalue
+    zbiory, metody = trafnosci.shape
+    q = studentized_range.ppf(0.95, metody, np.inf) / np.sqrt(2)
+    return miejsca, p, q * np.sqrt(metody * (metody + 1) / (6 * zbiory))

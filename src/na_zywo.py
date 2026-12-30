@@ -7,12 +7,13 @@ from src.metody import METODY
 KLATKI = 40
 
 
-def ucz_na_zywo(siec, zadanie, metody, budzet, ziarno, ustawienia=None):
+def ucz_na_zywo(siec, zadanie, metody, budzet, ziarno, ustawienia=None, momenty=None):
     """Uczy kilka metod równolegle i co chwilę zwraca (yield) ich aktualny stan.
 
     Wszystkie metody dostają te same dane i są zatrzymywane po tej samej
     liczbie ewaluacji, więc na ekranie widać uczciwy wyścig.
-    `ustawienia` to np. {"ga": {"sila_mutacji": 0.03}}.
+    `ustawienia` to np. {"ga": {"sila_mutacji": 0.03}}, a `momenty` to liczby ewaluacji,
+    po których pokazać stan (wielokrotności 50; domyślnie ok. 40 równych odstępów).
     """
     przebiegi = {
         metoda: METODY[metoda](
@@ -23,7 +24,7 @@ def ucz_na_zywo(siec, zadanie, metody, budzet, ziarno, ustawienia=None):
     }
     co_ile = max(50, round(budzet / KLATKI / 50) * 50)
 
-    for granica in range(co_ile, budzet + 1, co_ile):
+    for granica in momenty or range(co_ile, budzet + 1, co_ile):
         stan = {}
         for metoda, przebieg in przebiegi.items():
             for ewaluacje, blad, wagi in przebieg:

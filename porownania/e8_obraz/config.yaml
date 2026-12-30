@@ -1,0 +1,19 @@
+tytul: "Obraz: sieć maluje z pamięci"
+rodzaj: obrazy
+obrazy: [buzka, kwiat, pagoda]    # prosty rysunek i dwa zdjęcia, każde 64 na 64 punkty
+siec: [10, 32, 32, 3]             # miejsce na obrazku -> dwie warstwy ukryte -> kolor, razem 1507 wag
+budzet: 10000                     # ile ewaluacji (przejść sieci w przód) ma każda metoda
+powtorzenia: 10                   # każde z innymi brakującymi punktami i innymi wagami
+zapis_co: 50                      # co ile ewaluacji zapisywać wynik i robić próbny egzamin
+probka_czasu: 500                 # na ilu ewaluacjach mierzyć czas
+prog: 0.9                         # od jakiego podobieństwa zadanie jest rozwiązane
+
+strojenie:                        # tyle samo prób dla każdej metody, osobno dla każdego obrazu
+  ziarna: [100, 101, 102]         # inne niż w porównaniu (0-9)
+  metody:
+    adam:
+      krok_uczenia: [0.001, 0.003, 0.01, 0.03, 0.1]
+    ga:
+      sila_mutacji: [0.003, 0.01, 0.03, 0.1, 0.3]
+    es:
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1, 0.3]

@@ -1,0 +1,19 @@
+tytul: "Parzystość: gradient a ewolucja"
+zadanie: parzystosc               # czy wśród 5 zer i jedynek jest nieparzysta liczba jedynek
+siec: [5, 10, 1]                  # 5 wejść, 10 neuronów ukrytych, 1 wyjście = 71 wag
+budzet: 10000                     # ile ewaluacji (przejść sieci w przód) ma każda metoda
+powtorzenia: 20                   # każde z innym losowaniem wag
+zapis_co: 50                      # co ile ewaluacji zapisywać wynik i robić próbny egzamin
+prog: 1.0                         # zadanie jest rozwiązane, gdy wszystkie odpowiedzi są dobre
+
+strojenie:                        # tyle samo prób dla każdej metody
+  ziarna: [100, 101, 102]         # inne niż w porównaniu
+  metody:
+    adam:
+      krok_uczenia: [0.001, 0.003, 0.01, 0.03, 0.1]
+    sgd:                          # najprostszy gradient, na wszystkich danych naraz
+      krok_uczenia: [0.03, 0.1, 0.3, 1.0, 3.0]
+    ga:                           # algorytm genetyczny
+      sila_mutacji: [0.01, 0.03, 0.1, 0.3, 1.0]
+    es:                           # strategia ewolucyjna
+      krok_uczenia: [0.01, 0.03, 0.1, 0.3, 1.0]

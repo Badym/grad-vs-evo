@@ -8,13 +8,15 @@ Jak gradient i ewolucja uczą sieć rozdzielać dwie grupy punktów i jak ta sie
 
 | | |
 |---|---|
-| Dane | 200 punktów do uczenia, 1000 innych punktów do sprawdzenia (szum 0,2) |
+| Dane | 200 punktów do nauki, 200 do walidacji i 1000 do testu (szum 0,2) |
 | Sieć | 2 wejścia, 8 neuronów ukrytych (tanh), 1 wyjście = 33 wagi |
-| Metody | Adam; algorytm genetyczny (populacja 50, elita 2, turniej 3) |
+| Gradient | Adam; SGD |
+| Ewolucja | algorytm genetyczny (populacja 50, elita 2, turniej 3); strategia ewolucyjna (50 kopii, szum 0,05) |
+| Strojenie | po 5 wartości na metodę, 3 osobne ziarna, wybór według walidacji |
 | Budżet | 5000 ewaluacji na metodę |
-| Powtórzenia | 20, każde z innymi punktami i wagami; w danym powtórzeniu obie metody dostają te same punkty |
+| Powtórzenia | 20, każde z innymi punktami i wagami; w danym powtórzeniu wszystkie metody dostają te same punkty |
 
-Zadanie jest rozwiązane, gdy trafność na danych testowych osiąga 95%. Pełne ustawienia: [config.yaml](config.yaml).
+Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu idzie sieć z najmniejszym błędem na tym egzaminie. Pełne ustawienia: [config.yaml](config.yaml), przebieg strojenia: [strojenie.csv](strojenie.csv).
 
 ## Wynik
 
@@ -22,29 +24,32 @@ Zadanie jest rozwiązane, gdy trafność na danych testowych osiąga 95%. Pełne
 
 ![Trafność na danych testowych](trafnosc.png)
 
+![Błąd na danych walidacyjnych](walidacja.png)
+
 ![Błąd na danych uczących](blad.png)
 
-| | Gradient (Adam) | Ewolucja (GA) |
-|---|---|---|
-| Osiągnęły 95% w trakcie uczenia | 20/20 | 20/20 |
-| Ewaluacje do 95% (mediana) | 525 | 2675 |
-| Nadal co najmniej 95% na końcu budżetu | 13/20 | 16/20 |
-| Trafność na końcu (mediana) | 95,3% | 96,0% |
-| Błąd na danych uczących na końcu (mediana) | 0,012 | 0,073 |
-| Czas całego budżetu (mediana) | ok. 1,1 s | ok. 0,03 s |
+| | Gradient (Adam) | Gradient (SGD) | Ewolucja (GA) | Strategia ewolucyjna |
+|---|---|---|---|---|
+| Trafność na teście (średnia) | 96,3% | 96,1% | 96,1% | 96,3% |
+| Trafność na teście (najgorsze powtórzenie) | 95,0% | 94,3% | 94,7% | 95,1% |
+| Trafność bez walidacji, na końcu budżetu (średnia) | 95,9% | 95,5% | 96,0% | 95,8% |
+| Ewaluacje do 95% (mediana) | 1425 | 150 | 2675 | 1000 |
+| Najlepszy próbny egzamin (mediana ewaluacji) | 2600 | 375 | 3775 | 1700 |
+| Czas całego budżetu | ok. 1,1 s | ok. 0,7 s | ok. 0,03 s | ok. 0,04 s |
+
+Testy statystyczne: [statystyka.csv](statystyka.csv).
 
 ## Wniosek
 
-- Obie metody dochodzą do podobnej trafności, ale gradient potrzebuje ok. 5 razy mniej ewaluacji.
-- Gradient uczony za długo **przeucza się**: błąd na danych uczących dalej spada, a trafność na nowych punktach maleje. Na mapie widać, jak granica wygina się do pojedynczych punktów.
-- U ewolucji przeuczenia tu nie widać. W dodatkowej próbie z budżetem 200 000 ewaluacji (20 powtórzeń) trafność na nowych punktach stała w miejscu, ok. 96%. Możliwy powód, jeszcze niesprawdzony: mutacja o stałej sile jest zbyt gruba, żeby dopasować granicę do pojedynczych punktów.
+- **W trafności nie widać różnicy.** Metody różnią się o najwyżej 0,3 punktu procentowego i żaden test nie wskazuje lepszej (p co najmniej 0,47).
+- Najmniej ewaluacji potrzebuje SGD, najwięcej algorytm genetyczny.
+- **Za długa nauka szkodzi.** Błąd na danych uczących dalej spada, a na walidacji od pewnego momentu rośnie, u SGD najwcześniej. Na mapie widać, jak granica wygina się do pojedynczych punktów. Strategia ewolucyjna też się przeucza, więc ewolucja nie chroni przed tym sama z siebie. Najmniej widać to u algorytmu genetycznego.
 
 ## Na co uważać
 
-- Przewaga ewolucji na końcu (0,7 punktu procentowego) jest mała i nie sprawdzona testem statystycznym. Zatrzymanie gradientu wcześniej by ją usunęło: po ok. 1000 ewaluacji ma on 96,5%.
-- Ustawienia metod nie były strojone.
-- Mapa pokazuje jedno powtórzenie (ziarno 0), a tabela wszystkie 20.
-- W kolejnych porównaniach potrzebny jest zbiór walidacyjny, żeby uczciwie wybrać moment zatrzymania.
+- Strojenie wybiera ustawienia, które dają najlepszy wynik, a nie najszybszą naukę. Adam dostał mały krok (0,003), dlatego dochodzi do 95% wolniej niż SGD. Z krokiem 0,01 wystarczało mu 525 ewaluacji.
+- SGD dostał największy ze sprawdzanych kroków (3).
+- Mapa pokazuje jedno powtórzenie (ziarno 0) i całą naukę do końca budżetu, a tabela wszystkie 20 i sieci wybrane przez walidację.
 
 ## Jak powtórzyć
 

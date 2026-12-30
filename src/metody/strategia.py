@@ -20,7 +20,7 @@ def ucz_strategia(
         zmiany = torch.cat([zmiany, -zmiany])
 
         # 2. Ocena: każda kopia rozwiązuje zadanie.
-        bledy = zadanie.blad(siec.policz(srodek + szum * zmiany, zadanie.x))
+        bledy = zadanie.ocen(siec, srodek + szum * zmiany)
 
         # 3. Liczy się tylko miejsce w rankingu: od -0,5 (najlepsza) do 0,5 (najgorsza).
         miejsca = bledy.argsort().argsort() / (len(bledy) - 1) - 0.5
@@ -30,5 +30,5 @@ def ucz_strategia(
         adam.step()
 
         # Błąd środka służy tylko do wykresu, metoda z niego nie korzysta.
-        blad = zadanie.blad(siec.policz(srodek, zadanie.x))[0]
+        blad = zadanie.ocen(siec, srodek)[0]
         yield pokolenie * populacja, blad, srodek.clone()

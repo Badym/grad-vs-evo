@@ -7,22 +7,48 @@ import pandas as pd
 import torch
 import yaml
 
-from src.eksperyment import ma_walidacje, opis_uruchomienia, podsumuj, uruchom
-from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone
+from src.doliczanie import uruchom_brakujace
+from src.eksperyment import opis_uruchomienia, uruchom
+from src.jazda import uruchom_jazde
+from src.obrazy import porownaj_twarze, uruchom_obrazy
+from src.obrazy import przygotuj_strone as przygotuj_obrazy
+from src.podglad_jazdy import przygotuj_strone
+from src.podglad_labiryntu import przygotuj_strone as przygotuj_labirynty
+from src.porownanie_neat import uruchom_neat, wczytaj_ustawienia
+from src.rdzenie import uruchom_rdzenie
+from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone, wybrane_ustawienia
 from src.statystyka import porownaj_metody
+from src.ucieczka import LABIRYNTY, uruchom_labirynty
 from src.wykresy import (
+    OBRAZY,
     mapa_podzialu,
     wykres_bledu,
     wykres_czasu,
+    wykres_dochodzenia,
+    wykres_dojsc,
+    wykres_jazdy,
     wykres_krzywych,
+    wykres_krzywych_grup,
+    wykres_krzywych_jazdy,
+    wykres_labiryntow,
+    wykres_malowania,
+    wykres_miejsc,
     wykres_obrazkow,
+    wykres_obrazow,
     wykres_pomylek,
+    wykres_powtorzen,
+    wykres_przyspieszenia,
+    wykres_rozmiarow,
+    wykres_sieci,
     wykres_skalowalnosci,
     wykres_trafnosci,
+    wykres_trafnosci_zadan,
+    wykres_tras,
     wykres_walidacji,
 )
-from src.zadania import ZADANIA
+from src.zadania import NAZWY_ZADAN, ZADANIA
 from src.zapis import zapisz_z_porownania
+from src.zbiorcze import uruchom_zbiorcze
 
 GLOWNY = Path(__file__).parent
 
@@ -30,7 +56,12 @@ GLOWNY = Path(__file__).parent
 def main():
     parser = argparse.ArgumentParser(description="Uruchamia jedno porównanie.")
     parser.add_argument("porownanie", help="nazwa folderu w porownania/, np. e1_xor")
-    nazwa = parser.parse_args().porownanie
+    parser.add_argument(
+        "--dolicz", action="store_true",
+        help="policz tylko metody, których jeszcze nie ma (E1-E5), i narysuj wykresy",
+    )
+    argumenty = parser.parse_args()
+    nazwa = argumenty.porownanie
 
     folder = GLOWNY / "porownania" / nazwa
     if not (folder / "config.yaml").exists():
@@ -39,20 +70,27 @@ def main():
 
     surowe = GLOWNY / "results" / nazwa
     surowe.mkdir(parents=True, exist_ok=True)
-    (surowe / "opis.json").write_text(opis_uruchomienia(config), encoding="utf-8")
+    opis = opis_uruchomienia(config)
 
     print(f"Porównanie: {config['tytul']}")
-    if config.get("rodzaj") == "skalowalnosc":
-        skalowalnosc(config, folder, surowe)
-    elif config.get("rodzaj") == "strojone":
-        strojone_porownanie(config, folder, surowe)
+    rodzaj = config.get("rodzaj", "jedna_siec")
+    if argumenty.dolicz and rodzaj not in DO_DOLICZANIA:
+        parser.error("tego porównania nie da się doliczyć, uruchom je bez --dolicz")
+    if argumenty.dolicz:
+        RODZAJE[rodzaj](config, folder, surowe, uruchom_brakujace)
     else:
-        zwykle_porownanie(config, folder, surowe)
+        RODZAJE[rodzaj](config, folder, surowe)
+    # Dopiero na końcu: przerwane liczenie nie może udawać skończonego.
+    (surowe / "opis.json").write_text(opis, encoding="utf-8")
     print(f"Wykresy: {folder}")
 
 
-def skalowalnosc(config, folder, surowe):
-    wyniki, strojenie, tabela = uruchom_skalowalnosc(config)
+def wszystko_od_nowa(licz, config, folder, surowe):
+    return licz(config)
+
+
+def porownanie_skalowalnosci(config, folder, surowe, policz=wszystko_od_nowa):
+    wyniki, strojenie, tabela, _ = policz(uruchom_skalowalnosc, config, folder, surowe)
     wyniki.to_csv(surowe / "przebieg.csv", index=False)
     strojenie.to_csv(folder / "strojenie.csv", index=False)
     tabela.to_csv(folder / "podsumowanie.csv", index=False)
@@ -74,41 +112,165 @@ def skalowalnosc(config, folder, surowe):
     print(pd.concat(testy).to_string(index=False))
 
 
-def strojone_porownanie(config, folder, surowe):
-    wyniki, strojenie, tabela, metody, wagi_koncowe = uruchom_strojone(config)
-    strojenie.to_csv(folder / "strojenie.csv", index=False)
-    print(strojenie[strojenie["wybrane"]].to_string(index=False))
-    config = config | {"metody": metody}
-    zapisz_wyniki(config, folder, surowe, wyniki, tabela, wagi_koncowe)
-    zapisz_z_porownania(config, wyniki, wagi_koncowe)
-
-
-def zwykle_porownanie(config, folder, surowe):
-    wyniki, wagi_do_mapy, wagi_koncowe = uruchom(config)
-    tabela = podsumuj(wyniki, config.get("prog", 1.0))
-    zapisz_wyniki(config, folder, surowe, wyniki, tabela, wagi_koncowe)
-    if wagi_do_mapy:
-        mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
-
-
-def zapisz_wyniki(config, folder, surowe, wyniki, tabela, wagi_koncowe):
-    torch.save(wagi_koncowe, surowe / "wagi.pt")
+def porownanie_jednej_sieci(config, folder, surowe, policz=wszystko_od_nowa):
+    wyniki, strojenie, tabela, wagi = policz(uruchom_strojone, config, folder, surowe)
+    torch.save(wagi, surowe / "wagi.pt")
     wyniki.to_csv(surowe / "przebieg.csv", index=False)
+    strojenie.to_csv(folder / "strojenie.csv", index=False)
     tabela.to_csv(folder / "podsumowanie.csv", index=False)
-    wykres_bledu(wyniki, tabela, config["tytul"], folder / "blad.png")
-    if not wyniki["trafnosc"].equals(wyniki["trafnosc_ucz"]):  # są osobne dane testowe
-        wykres_trafnosci(wyniki, config["tytul"], folder / "trafnosc.png")
-    if ma_walidacje(wyniki):
-        wykres_walidacji(wyniki, config["tytul"], folder / "walidacja.png")
-        wykres_pomylek(wagi_koncowe, config, folder / "pomylki.png")
-        zadanie = ZADANIA[config["zadanie"]]()
+    print(strojenie[strojenie["wybrane"]].to_string(index=False))
+    print(tabela.to_string(index=False))
+
+    ustawienia = wybrane_ustawienia(strojenie)
+    config = config | {"metody": {m: ustawienia[m] for m in config["strojenie"]["metody"]}}
+    zadanie, tytul = ZADANIA[config["zadanie"]](), config["tytul"]
+    wykres_bledu(wyniki, tabela, tytul, folder / "blad.png")
+    if zadanie.x_test is not zadanie.x:  # są dane, których sieć nie widziała
+        wykres_trafnosci(wyniki, tytul, folder / "trafnosc.png")
+        wykres_walidacji(wyniki, tytul, folder / "walidacja.png")
         testy = porownaj_metody(wyniki, len(zadanie.x), len(zadanie.x_test))
+        if zadanie.nowe_punkty(1, 0) is not None:
+            # Każde powtórzenie losuje nowe dane, więc poprawka na wspólne dane jest zbędna.
+            testy = testy.drop(columns="p_z_poprawka")
         testy.to_csv(folder / "statystyka.csv", index=False)
         print(testy.to_string(index=False))
-        if hasattr(zadanie, "OBRAZEK"):
-            wykres_obrazkow(wagi_koncowe, config, folder / "przyklady.png")
+    if hasattr(zadanie, "KLASY"):
+        wykres_pomylek(wagi, config, folder / "pomylki.png")
+    if hasattr(zadanie, "OBRAZEK"):
+        wykres_obrazkow(wagi, config, folder / "przyklady.png")
+    if "mapa" in config:  # pierwsze powtórzenie jeszcze raz, z zapisem po drodze
+        _, wagi_do_mapy, _ = uruchom(config, ziarna=[0])
+        mapa_podzialu(wagi_do_mapy, config, folder / "mapa.png")
+    zapisz_z_porownania(config, wyniki, wagi)
 
+
+def porownanie_jazdy(config, folder, surowe):
+    wyniki, strojenie, tabela, testy, _, wagi = uruchom_jazde(config)
+    torch.save(wagi, surowe / "wagi.pt")
+    wyniki.to_csv(surowe / "przebieg.csv", index=False)
+    strojenie.to_csv(folder / "strojenie.csv", index=False)
+    tabela.to_csv(folder / "podsumowanie.csv", index=False)
+    testy.to_csv(folder / "statystyka.csv", index=False)
+    print(strojenie[strojenie["wybrane"]].to_string(index=False))
     print(tabela.to_string(index=False))
+    print(testy.to_string(index=False))
+    wykres_tras(wagi, config, folder / "trasy.png")
+    wykres_jazdy(wyniki, config["tytul"], folder / "wyniki.png")
+    wykres_krzywych_jazdy(wyniki, config["tytul"], folder / "krzywe.png")
+    przygotuj_strone(config)
+
+
+def porownanie_labiryntow(config, folder, surowe):
+    wyniki, strojenie, tabela, testy, wagi = uruchom_labirynty(config)
+    torch.save(wagi, surowe / "wagi.pt")
+    wyniki.to_csv(surowe / "przebieg.csv", index=False)
+    strojenie.to_csv(folder / "strojenie.csv", index=False)
+    tabela.to_csv(folder / "podsumowanie.csv", index=False)
+    testy.to_csv(folder / "statystyka.csv", index=False)
+    for t in (strojenie[strojenie["wybrane"]], tabela, testy):
+        print(t.to_string(index=False))
+
+    tytul, podpisy = config["tytul"], {r: LABIRYNTY[r] for r in config["labirynty"]}
+    wykres_dojsc(tabela, podpisy, config["powtorzenia"], tytul, folder / "wyniki.png")
+    wykres_dochodzenia(wyniki, podpisy, tytul, folder / "krzywe.png")
+    labirynty = {r: ZADANIA[f"labirynt_{r}"](0).labirynt for r in podpisy}  # pierwsze powtórzenie
+    stany = przygotuj_labirynty(config, ziarna=range(3))
+    stany = {(r, m): stan for (r, m, ziarno), stan in stany.items() if ziarno == 0}
+    wykres_labiryntow(stany, labirynty, podpisy, config["budzet"], folder / "trasy.png")
+
+
+def porownanie_obrazow(config, folder, surowe):
+    wyniki, strojenie, tabela, testy, wagi = uruchom_obrazy(config)
+    torch.save(wagi, surowe / "wagi.pt")
+    wyniki.to_csv(surowe / "przebieg.csv", index=False)
+    strojenie.to_csv(folder / "strojenie.csv", index=False)
+    tabela.to_csv(folder / "podsumowanie.csv", index=False)
+    testy.to_csv(folder / "statystyka.csv", index=False)
+    for t in (strojenie[strojenie["wybrane"]], tabela, testy):
+        print(t.to_string(index=False))
+
+    twarze = [o for o in config["obrazy"] if o.startswith("twarz")]
+    pozostale = [o for o in config["obrazy"] if o not in twarze]
+    if twarze:
+        srednie, testy = porownaj_twarze(wyniki, wagi, config)
+        srednie.to_csv(folder / "twarz.csv", index=False)
+        testy.to_csv(folder / "statystyka_twarz.csv", index=False)
+        print(srednie.to_string(index=False), testy.to_string(index=False), sep="\n")
+        wykres_obrazow(wagi, config | {"obrazy": twarze}, folder / "twarz.png", "wyrazistość")
+    wykres_obrazow(wagi, config | {"obrazy": pozostale}, folder / "obrazy.png")
+    wyniki = wyniki[wyniki["obraz"].isin(pozostale)]
+    grupy, os_y = {o: OBRAZY[o] for o in pozostale}, "Podobieństwo na nowych punktach"
+    for rysuj, plik in ((wykres_powtorzen, "wyniki.png"), (wykres_krzywych_grup, "krzywe.png")):
+        rysuj(wyniki, "obraz", grupy, os_y, config["tytul"], folder / plik)
+    pliki = przygotuj_obrazy(config)
+    obraz = "kwiat" if "kwiat" in pliki else "szachownica_4"
+    klatki = torch.load(pliki[obraz], weights_only=True)["klatki"]
+    zadanie = ZADANIA[f"obraz_{obraz}"](0)
+    wykres_malowania(klatki, zadanie, config["siec"], folder / "malowanie.png")
+
+
+def porownanie_neat(config, folder, surowe):
+    porownania = folder.parent
+    wyniki, strojenie, tabela, rozmiary, testy, wagi = uruchom_neat(
+        config, porownania, surowe.parent
+    )
+    torch.save(wagi, surowe / "wagi.pt")
+    wyniki.to_csv(surowe / "przebieg.csv", index=False)
+    pliki = {
+        "strojenie": strojenie, "podsumowanie": tabela, "rozmiary": rozmiary,
+        "statystyka": testy,
+    }
+    for nazwa, t in pliki.items():
+        t.to_csv(folder / f"{nazwa}.csv", index=False)
+    for t in (strojenie[strojenie["wybrane"]], tabela, testy):
+        print(t.to_string(index=False))
+
+    ustawienia = {n: wczytaj_ustawienia(porownania, n) for n in config["porownania"]}
+    nazwy = {n: NAZWY_ZADAN[c["zadanie"]] for n, c in ustawienia.items()}
+    wykres_rozmiarow(rozmiary, tabela, nazwy, config["tytul"], folder / "rozmiar.png")
+    trafnosci = {}
+    for nazwa in nazwy:
+        inne = pd.read_csv(porownania / nazwa / "podsumowanie.csv").set_index("metoda")
+        trafnosci[nazwa] = inne["trafnosc_srednia"]
+    trafnosci = pd.DataFrame(trafnosci).T
+    trafnosci["neat"] = tabela.set_index("zadanie")["trafnosc_srednia"]
+    wykres_trafnosci_zadan(trafnosci, nazwy, config["tytul"], folder / "trafnosc.png")
+    sieci = [
+        (nazwy[n], ZADANIA[ustawienia[n]["zadanie"]](0), wagi[n, 0])
+        for n in ("e1_xor", "e1_ksiezyce", "e2_iris") if n in nazwy
+    ]
+    wykres_sieci(sieci, folder / "sieci.png")
+
+
+def porownanie_rdzeni(config, folder, surowe):
+    pomiary, tabela = uruchom_rdzenie(config)
+    pomiary.to_csv(surowe / "pomiary.csv", index=False)
+    tabela.to_csv(folder / "podsumowanie.csv", index=False)
+    print(tabela.to_string(index=False))
+    wykres_przyspieszenia(tabela, config["tytul"], folder / "przyspieszenie.png")
+
+
+def zbiorczy_wynik(config, folder, surowe):
+    tabela, testy = uruchom_zbiorcze(config, folder.parent)
+    tabela.to_csv(folder / "podsumowanie.csv", index=False)
+    testy.to_csv(folder / "statystyka.csv", index=False)
+    print(tabela.pivot(index="zbior", columns="metoda", values="trafnosc_srednia").to_string())
+    print(testy.to_string(index=False))
+    wykres_miejsc(tabela, testy["roznica_krytyczna"][0], config["tytul"], folder / "miejsca.png")
+
+
+# Pole "rodzaj" w config.yaml. Gdy go nie ma, to zwykłe porównanie na jednej sieci.
+RODZAJE = {
+    "jedna_siec": porownanie_jednej_sieci,
+    "skalowalnosc": porownanie_skalowalnosci,
+    "jazda": porownanie_jazdy,
+    "labirynt": porownanie_labiryntow,
+    "obrazy": porownanie_obrazow,
+    "neat": porownanie_neat,
+    "rdzenie": porownanie_rdzeni,
+    "zbiorcze": zbiorczy_wynik,
+}
+DO_DOLICZANIA = ("jedna_siec", "skalowalnosc")
 
 
 if __name__ == "__main__":

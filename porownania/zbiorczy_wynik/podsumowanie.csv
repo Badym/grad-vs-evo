@@ -1,0 +1,25 @@
+zbior,metoda,trafnosc_srednia,miejsce
+Dwa księżyce,adam,0.9634,1.0
+Dwa księżyce,sgd,0.9605500000000001,4.0
+Dwa księżyce,ga,0.9614499999999998,3.0
+Dwa księżyce,es,0.9630499999999997,2.0
+Iris,adam,0.9433333333333331,4.0
+Iris,sgd,0.9477777777777777,2.0
+Iris,ga,0.9488888888888887,1.0
+Iris,es,0.9444444444444442,3.0
+Wine,adam,0.975925925925926,2.0
+Wine,sgd,0.9768518518518517,1.0
+Wine,ga,0.9481481481481481,4.0
+Wine,es,0.9675925925925923,3.0
+Breast Cancer,adam,0.9755162241887907,1.0
+Breast Cancer,sgd,0.9731563421828908,2.0
+Breast Cancer,ga,0.9716814159292038,3.0
+Breast Cancer,es,0.9696165191740412,4.0
+Odręczne cyfry,adam,0.9704735376044569,1.0
+Odręczne cyfry,sgd,0.9688022284122564,2.0
+Odręczne cyfry,ga,0.9111420612813372,4.0
+Odręczne cyfry,es,0.9640668523676881,3.0
+Bazgroły,adam,0.755,1.0
+Bazgroły,sgd,0.7448,2.0
+Bazgroły,ga,0.5761000000000001,4.0
+Bazgroły,es,0.6755,3.0

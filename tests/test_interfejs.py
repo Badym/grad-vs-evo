@@ -6,9 +6,9 @@ import pytest
 import torch
 from streamlit.testing.v1 import AppTest
 
-from src import zapis
+from src import hodowla, obrazy, podglad_jazdy, zapis
 from src.eksperyment import uruchom
-from src.metody import METODY
+from src.metody import METODY, WSPOLNA_SIEC
 from src.na_zywo import ucz_na_zywo
 from src.siec import Siec
 from src.zadania import ZADANIA
@@ -22,6 +22,9 @@ DOMYSLNE = ["adam", "ga"]  # metody dla sieci z płynnymi neuronami
 def osobny_folder_na_zapis(tmp_path, monkeypatch):
     """Testy nie mogą ruszać sieci zapisanych przez użytkownika."""
     monkeypatch.setattr(zapis, "FOLDER", tmp_path / "checkpoints")
+    monkeypatch.setattr(podglad_jazdy, "FOLDER", tmp_path / "autko")
+    monkeypatch.setattr(hodowla, "FOLDER", tmp_path / "hodowla")
+    monkeypatch.setattr(obrazy, "FOLDER", tmp_path / "obraz")
 
 
 @pytest.fixture
@@ -43,7 +46,11 @@ def test_strona_pokazuje_wszystkie_porownania(strona):
         assert not strona.exception
 
 
-@pytest.mark.parametrize("zadanie", list(ZADANIA))
+# Autko i obraz mają osobne zakładki i osobne testy (test_autko.py, test_obraz.py).
+NA_ZYWO = [z for z in ZADANIA if not z.startswith(("autko", "obraz"))]
+
+
+@pytest.mark.parametrize("zadanie", NA_ZYWO)
 def test_start_uczy_i_wynik_zostaje_na_ekranie(strona, zadanie):
     strona.selectbox[1].select(zadanie)
     strona.select_slider[0].set_value(1000)
@@ -51,23 +58,42 @@ def test_start_uczy_i_wynik_zostaje_na_ekranie(strona, zadanie):
     strona.button[0].click().run()
     assert not strona.exception
     nazwy = [m.label for m in strona.metric]
-    nazwa = "Trafność" if zadanie == "xor" else "Trafność na nowych"
+    bez_nowych = zadanie in ("xor", "parzystosc")  # sieć widzi wszystkie przykłady
+    nazwa = "Trafność" if bez_nowych else "Trafność na nowych"
     ile_metod = 3 if zadanie == "rysunki" else len(DOMYSLNE)
     assert nazwy.count(nazwa) == ile_metod
     napis = ": to **" if ZADANIA[zadanie].WEJSCIA > 2 else "Twój punkt"
+    if zadanie == "parzystosc":
+        napis = ", pewność "
     odpowiedzi = [m.value for m in strona.markdown if napis in m.value]
     assert len(odpowiedzi) == ile_metod
     strona.slider[0].set_value(4).run()  # zmiana ustawień nie kasuje wyniku
     assert [m.label for m in strona.metric] == nazwy
 
 
+def test_wszystkie_cztery_metody_naraz_z_wybranymi_ustawieniami(strona):
+    strona.multiselect[0].set_value(["adam", "sgd", "ga", "es"]).run()
+    strona.select_slider[0].set_value(1000)
+    next(s for s in strona.select_slider if s.label.startswith("SGD")).set_value(1.0)
+    tempo(strona).set_value("Szybko")
+    strona.button[0].click().run()
+    assert not strona.exception
+    nauka = strona.session_state["ostatni"]
+    assert list(nauka["stan"]) == ["adam", "sgd", "ga", "es"]
+    generator = torch.Generator().manual_seed(0)
+    przebieg = METODY["sgd"](nauka["siec"], Ksiezyce(0), 1000, generator, krok_uczenia=1.0)
+    *_, (_, _, wagi) = przebieg
+    assert torch.equal(nauka["stan"]["sgd"]["wagi"], wagi)
+
+
 def test_na_zywo_daje_to_samo_co_zwykle_uczenie():
     siec, zadanie = Siec([2, 8, 1]), Ksiezyce(3)
-    *_, (ewaluacje, stan) = ucz_na_zywo(siec, zadanie, list(METODY), 2000, 3)
+    metody = WSPOLNA_SIEC
+    *_, (ewaluacje, stan) = ucz_na_zywo(siec, zadanie, metody, 2000, 3)
     assert ewaluacje == 2000
-    for metoda, ucz in METODY.items():
+    for metoda in metody:
         generator = torch.Generator().manual_seed(3)
-        *_, (_, _, wagi) = ucz(siec, zadanie, 2000, generator)
+        *_, (_, _, wagi) = METODY[metoda](siec, zadanie, 2000, generator)
         assert torch.equal(stan[metoda]["wagi"], wagi)
 
 

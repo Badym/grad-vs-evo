@@ -42,6 +42,10 @@ class ZadanieKlasy:
     def standaryzuj(self, x):
         return (x - self.srednia) / self.rozrzut
 
+    def ocen(self, siec, wagi):
+        """Jedna liczba na sieć: jej błąd. Ewolucja nie potrzebuje niczego więcej."""
+        return self.blad(siec.policz(wagi, self.x))
+
     def blad(self, wyjscia):
         """Średni błąd (entropia krzyżowa) każdej sieci na danych do nauki."""
         return _entropia(wyjscia, self.y)

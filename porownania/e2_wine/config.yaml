@@ -1,16 +1,19 @@
 tytul: "Wine: gradient a ewolucja"
 zadanie: wine
-siec: [13, 8, 3]     # 13 pomiarów, 8 neuronów ukrytych, 3 odmiany = 139 wag
-budzet: 5000         # ile ewaluacji (przejść sieci w przód) ma każda metoda
-powtorzenia: 30      # każde z innym podziałem win i innymi wagami
-zapis_co: 50         # co ile ewaluacji zapisywać wynik i robić próbny egzamin
-prog: 0.9            # od jakiej trafności na teście zadanie jest rozwiązane
+siec: [13, 8, 3]                  # 13 pomiarów, 8 neuronów ukrytych, 3 odmiany = 139 wag
+budzet: 5000                      # ile ewaluacji (przejść sieci w przód) ma każda metoda
+powtorzenia: 30                   # każde z innym podziałem win i innymi wagami
+zapis_co: 50                      # co ile ewaluacji zapisywać wynik i robić próbny egzamin
+prog: 0.9                         # od jakiej trafności na teście zadanie jest rozwiązane
 
-metody:
-  adam:
-    krok_uczenia: 0.01
-  ga:
-    populacja: 50
-    elita: 2
-    turniej: 3
-    sila_mutacji: 0.3
+strojenie:                        # tyle samo prób dla każdej metody
+  ziarna: [100, 101, 102]         # inne niż w porównaniu
+  metody:
+    adam:
+      krok_uczenia: [0.001, 0.003, 0.01, 0.03, 0.1]
+    sgd:                          # najprostszy gradient, na wszystkich danych naraz
+      krok_uczenia: [0.03, 0.1, 0.3, 1.0, 3.0]
+    ga:                           # algorytm genetyczny
+      sila_mutacji: [0.01, 0.03, 0.1, 0.3, 1.0]
+    es:                           # strategia ewolucyjna
+      krok_uczenia: [0.01, 0.03, 0.1, 0.3, 1.0]

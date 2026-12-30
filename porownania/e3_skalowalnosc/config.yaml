@@ -12,5 +12,9 @@ strojenie:                        # tyle samo prób dla każdej metody
   metody:
     adam:
       krok_uczenia: [0.0003, 0.001, 0.003, 0.01, 0.03]
-    ga:
+    sgd:                          # najprostszy gradient, na wszystkich danych naraz
+      krok_uczenia: [0.01, 0.03, 0.1, 0.3, 1.0]
+    ga:                           # algorytm genetyczny
       sila_mutacji: [0.003, 0.01, 0.03, 0.1, 0.3]
+    es:                           # strategia ewolucyjna
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1, 0.3]

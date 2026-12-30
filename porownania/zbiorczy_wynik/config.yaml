@@ -1,0 +1,10 @@
+tytul: "Zbiorczy wynik: wszystkie metody na sześciu zbiorach"
+rodzaj: zbiorcze                  # niczego nie uczy, korzysta z gotowych porównań
+metody: [adam, sgd, ga, es]
+zbiory:
+  - {nazwa: Dwa księżyce, porownanie: e1_ksiezyce}
+  - {nazwa: Iris, porownanie: e2_iris}
+  - {nazwa: Wine, porownanie: e2_wine}
+  - {nazwa: Breast Cancer, porownanie: e2_cancer}
+  - {nazwa: Odręczne cyfry, porownanie: e3_skalowalnosc, ukryte: 32}   # środkowa wielkość sieci
+  - {nazwa: Bazgroły, porownanie: e4_bazgroly}

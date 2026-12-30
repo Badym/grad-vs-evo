@@ -1,0 +1,6 @@
+tytul: "NEAT: sieć, która sama się buduje"
+rodzaj: neat                      # zadanie, budżet i powtórzenia bierze z porównań poniżej
+porownania: [e1_xor, e1_parzystosc, e1_ksiezyce, e2_iris, e2_wine, e2_cancer]
+
+neat:                             # strojenie: tyle samo prób co dla innych metod
+  sila_mutacji: [0.01, 0.03, 0.1, 0.3, 1.0]

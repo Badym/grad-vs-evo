@@ -1,0 +1,7 @@
+metoda,miara,ocena_a,ocena_b,srednia_roznica,a_lepsza,b_lepsza,remis,p_wilcoxon,p_z_poprawka
+adam,wyrazistosc,twarz,twarz_wazna,0.007570165299999998,7,3,0,0.10546875,0.21029878712936068
+adam,podobienstwo,twarz,twarz_wazna,0.012267064900000001,10,0,0,0.001953125,0.009862472754461928
+ga,wyrazistosc,twarz,twarz_wazna,-0.27392156790000005,0,10,0,0.001953125,2.0343917334860397e-07
+ga,podobienstwo,twarz,twarz_wazna,0.012562161799999999,5,0,5,0.0625,0.174355053500179
+es,wyrazistosc,twarz,twarz_wazna,-0.3459177643,0,10,0,0.001953125,4.618919817440869e-05
+es,podobienstwo,twarz,twarz_wazna,-0.030617517400000006,4,6,0,0.431640625,0.5082841877374881

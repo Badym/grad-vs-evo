@@ -1,0 +1,28 @@
+tytul: "Autko: jazda po torze bez klucza odpowiedzi"
+rodzaj: jazda
+siec: [6, 8, 2]                   # 5 czujników i prędkość -> 8 neuronów -> skręt i gaz, razem 74 wagi
+budzet: 3000                      # ewaluacja = jedna sieć przejeżdża wszystkie 4 tory do nauki
+powtorzenia: 20                   # każde z innymi torami do nauki i innymi wagami
+zapis_co: 50                      # co ile ewaluacji zapisywać wynik i robić próbny egzamin
+probka_czasu: 400                 # na ilu ewaluacjach mierzyć czas
+prog: 0.9                         # zadanie jest rozwiązane, gdy autko średnio przejeżdża 90% nowego toru
+
+punkty:                           # za co są punkty i które metody trzeba osobno policzyć
+  droga: [reinforce, ga, es, losowanie]  # za każdy przejechany kawałek, od razu
+  koniec: [reinforce]                    # za drogę, ale na końcu; dla pozostałych to to samo co droga
+  meta: [reinforce, ga, es, losowanie]   # tylko za dojechanie do mety
+
+strojenie:                        # tyle samo prób dla każdej metody, osobno dla każdych punktów
+  ziarna: [100, 101, 102]         # inne niż w porównaniu (0-19)
+  metody:
+    reinforce:
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1, 0.3]
+    ga:
+      sila_mutacji: [0.03, 0.1, 0.3, 1.0, 3.0]
+    es:
+      krok_uczenia: [0.01, 0.03, 0.1, 0.3, 1.0]
+    losowanie:                    # punkt odniesienia: nowe losowe sieci, żadnego uczenia
+      rozrzut: [0.3, 1.0, 3.0, 10.0, 30.0]
+  stale:                          # te ustawienia są zawsze takie same
+    es:
+      szum: 0.2

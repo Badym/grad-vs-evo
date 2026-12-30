@@ -2,7 +2,7 @@
 
 ## Pytanie
 
-Czy ewolucja radzi sobie z dużym, trudnym zadaniem: prawdziwymi bazgrołami ludzi i siecią o ponad 50 tysiącach wag? Czy pomaga jej mądrzejszy algorytm?
+Czy ewolucja radzi sobie z dużym, trudnym zadaniem: prawdziwymi bazgrołami ludzi i siecią o ponad 50 tysiącach wag?
 
 ## Ustawienia
 
@@ -12,10 +12,9 @@ Czy ewolucja radzi sobie z dużym, trudnym zadaniem: prawdziwymi bazgrołami lud
 | Rzeczy | kot, pies, ryba, motyl, rower, samolot, auto, dom, drzewo, gitara |
 | Podział | 6000 do nauki, 2000 do walidacji, 2000 do testu |
 | Sieć | 784 wejścia, dwie warstwy ukryte (64 i 32 neurony, tanh), 10 wyjść = 52 650 wag |
-| Gradient | Adam |
-| Ewolucja | algorytm genetyczny (populacja 50, elita 2, turniej 3) |
-| Strategia ewolucyjna | jedna sieć i 50 jej zmienionych kopii (szum 0,05); sieć przesuwa się w stronę najlepszych kopii |
-| Strojenie | po 5 wartości na metodę: krok uczenia albo siła mutacji; wybór według walidacji, 3 osobne ziarna |
+| Gradient | Adam; SGD |
+| Ewolucja | algorytm genetyczny (populacja 50, elita 2, turniej 3); strategia ewolucyjna (50 kopii, szum 0,05) |
+| Strojenie | po 5 wartości na metodę, 3 osobne ziarna, wybór według walidacji |
 | Budżet | 10 000 ewaluacji na metodę |
 | Powtórzenia | 10, każde z innym podziałem danych; w danym powtórzeniu wszystkie metody dostają ten sam podział |
 
@@ -33,31 +32,33 @@ Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu id
 
 ![Błąd na danych uczących](blad.png)
 
-| | Gradient (Adam) | Ewolucja (GA) | Strategia ewolucyjna |
-|---|---|---|---|
-| Trafność na teście (średnia) | **75,5%** | 57,6% | 67,6% |
-| Trafność na teście (najgorsze powtórzenie) | 73,8% | 55,9% | 65,8% |
-| Ewaluacje do 50% (mediana) | do 50 | 5125 | 2250 |
-| Ewaluacje do 65% (mediana) | do 50 | nie osiągnięto | 6825 |
-| Czas do 50% | do 0,7 s | ok. 37 s | ok. 16 s |
-| Najlepszy próbny egzamin (mediana ewaluacji) | 50 | 9875 | 10 000 |
-| Czas całego budżetu | ok. 129 s | ok. 73 s | ok. 70 s |
+| | Gradient (Adam) | Gradient (SGD) | Ewolucja (GA) | Strategia ewolucyjna |
+|---|---|---|---|---|
+| Trafność na teście (średnia) | **75,5%** | 74,5% | 57,6% | 67,6% |
+| Trafność na teście (najgorsze powtórzenie) | 73,8% | 73,0% | 55,9% | 65,8% |
+| Ewaluacje do 50% (mediana) | do 50 | do 50 | 5125 | 2250 |
+| Ewaluacje do 65% (mediana) | do 50 | do 50 | nie osiągnięto | 6825 |
+| Czas do 50% | do 0,7 s | do 0,8 s | ok. 42 s | ok. 18 s |
+| Najlepszy próbny egzamin (mediana ewaluacji) | 50 | 350 | 9875 | 10 000 |
+| Czas całego budżetu | ok. 148 s | ok. 155 s | ok. 83 s | ok. 81 s |
 
 Zgadywanie na ślepo daje 10%. Czas do 50% to przeliczenie z czasu całego budżetu na jednym rdzeniu procesora. Testy statystyczne: [statystyka.csv](statystyka.csv).
 
 ## Wniosek
 
-- Gradient wygrał w każdym z 10 powtórzeń: o 8 punktów procentowych ze strategią ewolucyjną i o 18 z algorytmem genetycznym. Wszystkie różnice potwierdza też ostrożniejszy test t (p < 0,001).
-- **Rodzaj ewolucji ma duże znaczenie.** Strategia ewolucyjna była lepsza od algorytmu genetycznego o 10 punktów, też w każdym powtórzeniu. Słaby wynik algorytmu genetycznego nie znaczy więc, że cała ewolucja jest tak słaba.
-- Największa różnica jest w szybkości. Gradient ma najlepszą sieć już przy pierwszym próbnym egzaminie, a obie ewolucje uczą się aż do końca budżetu.
-- Gradient szybko się przeucza: bez walidacji na końcu miałby 73,6%. Przy ewolucjach w tym budżecie przeuczenia nie widać.
+- **Obie wersje gradientu wygrały z obiema ewolucjami w każdym z 10 powtórzeń:** o 7–8 punktów procentowych ze strategią ewolucyjną i o 17–18 z algorytmem genetycznym. Potwierdza to też ostrożniejszy test t (p < 0,001). To zgadza się z hipotezą H1.
+- Na łatwiejszych cyfrach strategia ewolucyjna dorównywała gradientowi nawet przy 38 410 wagach ([e3_skalowalnosc](../e3_skalowalnosc/README.md)). O porażce ewolucji decyduje więc nie sama wielkość sieci, ale też **trudność zadania**.
+- **Rodzaj ewolucji ma duże znaczenie.** Strategia ewolucyjna była lepsza od algorytmu genetycznego o 10 punktów, też w każdym powtórzeniu.
+- Rodzaj gradientu ma dużo mniejsze: Adam jest lepszy od SGD tylko o 1 punkt (p = 0,045 w ostrożniejszym teście).
+- Największa różnica jest w szybkości. Gradient dochodzi do 70% już przy pierwszym próbnym egzaminie, a obie ewolucje uczą się aż do końca budżetu i 70% nie osiągają.
+- Adam szybko się przeucza: bez walidacji na końcu miałby 73,6%. Przy ewolucjach w tym budżecie przeuczenia nie widać.
 - Wszystkie metody mają kłopot z tym samym: najtrudniejszy jest pies, potem kot, i często są mylone ze sobą.
 
 ## Na co uważać
 
 - Ewolucje nie skończyły się uczyć, więc większy budżet zmniejszyłby różnicę. Nie wiadomo, czy do zera.
-- Najlepszy moment gradientu mógł wypaść jeszcze przed 50. ewaluacją, a wybrany krok (0,01) jest największy ze sprawdzanych. Wynik gradientu może być więc trochę zaniżony, co nie zmienia zwycięzcy.
-- Regresja logistyczna, czyli model bez warstw ukrytych, ma średnio 72,1% (3 podziały). Gradient jest trochę powyżej, a obie ewolucje poniżej.
+- Najlepszy moment Adama mógł wypaść jeszcze przed 50. ewaluacją, a wybrany krok (0,01) jest największy ze sprawdzanych. Jego wynik może być więc trochę zaniżony, co nie zmienia zwycięzcy.
+- Regresja logistyczna, czyli model bez warstw ukrytych, ma średnio 72,1% (3 podziały). Oba gradienty są trochę powyżej, a obie ewolucje poniżej.
 - W zbiorze są rysunki niedokończone i nie na temat, więc 100% jest nieosiągalne.
 - Strojono po jednym ustawieniu na metodę. Szum strategii ewolucyjnej i wielkość populacji były stałe.
 - Strojenie i porównanie dzielą te same rysunki, tylko inaczej wylosowane. Dotyczy to wszystkich metod tak samo.
@@ -69,7 +70,7 @@ Zgadywanie na ślepo daje 10%. Czas do 50% to przeliczenie z czasu całego budż
 
 ## Jak powtórzyć
 
-Trwa ok. 36 minut (na Ryzen 5 9600X).
+Trwa ok. 55 minut (na Ryzen 5 9600X).
 
 ```
 uv run python run.py e4_bazgroly

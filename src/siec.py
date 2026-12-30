@@ -36,13 +36,15 @@ class Siec:
     def policz(self, wagi, x, zastepczy=False):
         """Przepuszcza dane przez wiele sieci naraz.
 
-        wagi: (liczba sieci, liczba_wag), x: (liczba przykładów, liczba wejść)
+        wagi: (liczba sieci, liczba_wag)
+        x: (liczba przykładów, liczba wejść), wspólne dla wszystkich sieci,
+           albo (liczba sieci, liczba przykładów, liczba wejść), każda sieć ma swoje
         wynik: (liczba sieci, liczba przykładów, liczba wyjść)
         zastepczy: czy przy liczeniu gradientu udawać, że włącznik to tanh
                    (samych odpowiedzi sieci to nie zmienia)
         """
         ile = wagi.shape[0]
-        sygnal = x.expand(ile, *x.shape)
+        sygnal = x if x.dim() == 3 else x.expand(ile, *x.shape)
         start = 0
         for nr, (wej, wyj) in enumerate(self.pary):
             macierz = wagi[:, start : start + wej * wyj].reshape(ile, wej, wyj)

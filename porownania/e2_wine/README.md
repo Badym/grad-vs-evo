@@ -11,11 +11,13 @@ Czy ewolucja nadal dorównuje gradientowi, gdy cech jest więcej (13 zamiast 4)?
 | Dane | 178 win, 13 pomiarów chemicznych, 3 odmiany winogron (59, 71 i 48 sztuk) |
 | Podział | 106 do nauki, 36 do walidacji, 36 do testu |
 | Sieć | 13 wejść, 8 neuronów ukrytych (tanh), 3 wyjścia = 139 wag |
-| Metody | Adam; algorytm genetyczny (populacja 50, elita 2, turniej 3) |
+| Gradient | Adam; SGD |
+| Ewolucja | algorytm genetyczny (populacja 50, elita 2, turniej 3); strategia ewolucyjna (50 kopii, szum 0,05) |
+| Strojenie | po 5 wartości na metodę, 3 osobne ziarna, wybór według walidacji |
 | Budżet | 5000 ewaluacji na metodę |
-| Powtórzenia | 30, każde z innym podziałem danych; w danym powtórzeniu obie metody dostają ten sam podział |
+| Powtórzenia | 30, każde z innym podziałem danych; w danym powtórzeniu wszystkie metody dostają ten sam podział |
 
-Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu idzie sieć z najmniejszym błędem na tym egzaminie. Pełne ustawienia: [config.yaml](config.yaml).
+Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu idzie sieć z najmniejszym błędem na tym egzaminie. Pełne ustawienia: [config.yaml](config.yaml), przebieg strojenia: [strojenie.csv](strojenie.csv).
 
 ## Wynik
 
@@ -27,28 +29,29 @@ Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu id
 
 ![Błąd na danych uczących](blad.png)
 
-| | Gradient (Adam) | Ewolucja (GA) |
-|---|---|---|
-| Trafność na teście (średnia) | 97,6% | 94,8% |
-| Trafność na teście (najgorsze powtórzenie) | 88,9% | 86,1% |
-| Lepsza w tylu powtórzeniach (remis: 6) | 18 | 6 |
-| Ewaluacje do 90% (mediana) | do 50 | 800 |
-| Najlepszy próbny egzamin (mediana ewaluacji) | 750 | 2800 |
-| Czas całego budżetu (mediana) | ok. 1,3 s | ok. 0,05 s |
+| | Gradient (Adam) | Gradient (SGD) | Ewolucja (GA) | Strategia ewolucyjna |
+|---|---|---|---|---|
+| Trafność na teście (średnia) | 97,6% | **97,7%** | 94,8% | 96,8% |
+| Trafność na teście (najgorsze powtórzenie) | 88,9% | 91,7% | 86,1% | 83,3% |
+| Trafność bez walidacji, na końcu budżetu (średnia) | 97,7% | 97,8% | 95,4% | 97,0% |
+| Ewaluacje do 90% (mediana) | do 50 | do 50 | 800 | 250 |
+| Najlepszy próbny egzamin (mediana ewaluacji) | 750 | 250 | 2800 | 2275 |
+| Czas całego budżetu | ok. 1,4 s | ok. 0,9 s | ok. 0,05 s | ok. 0,05 s |
 
 Testy statystyczne: [statystyka.csv](statystyka.csv).
 
 ## Wniosek
 
-- Gradient miał średnio o 2,8 punktu procentowego lepszą trafność i był lepszy 3 razy częściej.
-- Nie jest to jeszcze pewne: test Wilcoxona wskazuje różnicę (p = 0,001), ale ostrożniejszy test t, który uwzględnia wspólne dane, już nie (p = 0,27).
-- Problemem ewolucji nie jest zbyt mały budżet. Na danych do nauki obie metody dochodzą do 100%, ale rozwiązanie znalezione przez ewolucję gorzej działa na nowych winach.
-- Możliwy powód, jeszcze niesprawdzony: wagi sieci z ewolucji są ok. 4 razy większe (zmierzone na 8 powtórzeniach), bo każda mutacja dokłada losową zmianę, także do niepotrzebnych wag.
+- Obie wersje gradientu i strategia ewolucyjna mają bardzo podobną trafność. Testy nie wskazują między nimi różnicy.
+- **Algorytm genetyczny wypadł najsłabiej**, o ok. 3 punkty procentowe za gradientem i o 2 za strategią ewolucyjną.
+- Nie jest to jeszcze pewne: test Wilcoxona wskazuje te różnice (p = 0,004 i 0,006 wobec gradientu, p = 0,046 wobec strategii), ale ostrożniejszy test t, który uwzględnia wspólne dane, już nie.
+- Problemem algorytmu genetycznego nie jest zbyt mały budżet. Na danych do nauki dochodzi do 100%, ale znalezione rozwiązanie gorzej działa na nowych winach.
+- Możliwy powód, jeszcze niesprawdzony: jego sieci mają ok. 3 razy większe wagi niż sieci Adama, bo każda mutacja dokłada losową zmianę, także do niepotrzebnych wag.
 
 ## Na co uważać
 
-- Ustawienia metod nie były strojone. Dla ewolucji ważna może być siła mutacji.
 - Test ma tylko 36 win, a wszystkie powtórzenia korzystają z tych samych 178.
+- Strojenie wybrało dla algorytmu genetycznego siłę mutacji 0,3 na podstawie trzech ziaren. Przy tak małej walidacji (36 win) wybór ustawień jest niepewny.
 - Regresja logistyczna, czyli model bez warstwy ukrytej, ma na tych samych podziałach średnio 97,5%. Zadanie nie wymaga więc sieci z warstwą ukrytą.
 
 ## Jak powtórzyć

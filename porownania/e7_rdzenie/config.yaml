@@ -1,0 +1,9 @@
+tytul: "Wiele rdzeni: kto na tym zyskuje?"
+rodzaj: rdzenie                   # mierzy tylko czas, niczego nie stroi
+rdzenie: [1, 2, 3, 4, 6]          # procesor ma 6 rdzeni
+powtorzenia: 5                    # mediana z tylu pomiarów
+metody: [adam, ga, es]
+sieci:                            # probka: na ilu ewaluacjach mierzyć czas
+  - {nazwa: Iris, zadanie: iris, siec: [4, 8, 3], probka: 2000}
+  - {nazwa: Odręczne cyfry, zadanie: cyfry, siec: [64, 128, 10], probka: 400}
+  - {nazwa: Bazgroły, zadanie: rysunki, siec: [784, 64, 32, 10], probka: 100}

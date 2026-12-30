@@ -1,0 +1,29 @@
+tytul: "Labirynt: gonić za metą czy za nowością?"
+rodzaj: labirynt
+siec: [7, 8, 2]                   # 5 czujników i kompas -> 8 neuronów -> skręt i prędkość, razem 82 wagi
+budzet: 5000                      # ewaluacja = jeden spacer jednej sieci po labiryncie
+powtorzenia: 20                   # każde w innym losowym labiryncie i z innymi wagami
+zapis_co: 50                      # co ile ewaluacji zapisywać wynik
+probka_czasu: 200                 # na ilu ewaluacjach mierzyć czas
+prog: 1.0                         # zadanie jest rozwiązane, gdy robot dojdzie do mety
+
+labirynty: [prosty, pulapka]      # ta sama długość drogi, różnią się tylko pułapką
+
+strojenie:                        # tyle samo prób dla każdej metody, osobno dla każdego rodzaju
+  ziarna: [100, 101, 102]         # inne labirynty niż w porównaniu (0-19)
+  metody:
+    reinforce:
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1, 0.3]
+    reinforce_nowosc:
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1, 0.3]
+    ga:
+      sila_mutacji: [0.03, 0.1, 0.3, 1.0, 3.0]
+    ga_nowosc:
+      sila_mutacji: [0.03, 0.1, 0.3, 1.0, 3.0]
+    es:
+      krok_uczenia: [0.01, 0.03, 0.1, 0.3, 1.0]
+    losowanie:                    # punkt odniesienia: nowe losowe sieci, żadnego uczenia
+      rozrzut: [0.3, 1.0, 3.0, 10.0, 30.0]
+  stale:                          # te ustawienia są zawsze takie same
+    es:
+      szum: 0.2

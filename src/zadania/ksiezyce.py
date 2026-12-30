@@ -8,6 +8,7 @@ from src.zadania.tak_nie import ZadanieTakNie
 
 ILE_UCZACYCH = 200
 ILE_TESTOWYCH = 1000
+ILE_WALIDACYJNYCH = 200
 SZUM = 0.2
 
 
@@ -15,9 +16,9 @@ class Ksiezyce(ZadanieTakNie):
     def __init__(self, ziarno=0):
         # Osobny generator: obie metody dostają dokładnie te same punkty.
         generator = torch.Generator().manual_seed(10_000 + ziarno)
-        super().__init__(
-            *_wylosuj(ILE_UCZACYCH, generator), *_wylosuj(ILE_TESTOWYCH, generator)
-        )
+        nauka = _wylosuj(ILE_UCZACYCH, generator)
+        test = _wylosuj(ILE_TESTOWYCH, generator)
+        super().__init__(nauka, _wylosuj(ILE_WALIDACYJNYCH, generator), test)
 
     def nowe_punkty(self, ile, ziarno):
         # Ziarna od miliona w górę nie są używane przy uczeniu ani w teście.

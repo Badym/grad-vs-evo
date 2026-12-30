@@ -1,19 +1,25 @@
 """Sprawdza, czy sieć liczy dobrze i czy obie metody rozwiązują proste zadania."""
 
+import itertools
+
+import numpy as np
 import pandas as pd
 import pytest
 import torch
 
-from src.eksperyment import podsumuj, uruchom
-from src.metody import METODY
+from src.doliczanie import uruchom_brakujace
+from src.eksperyment import opis_uruchomienia, podsumuj, uruchom
+from src.metody import METODY, WSPOLNA_SIEC
 from src.siec import Siec
-from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone
-from src.statystyka import porownaj_metody
-from src.wykresy import wykres_bledu
+from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone, wybrane_ustawienia
+from src.statystyka import _holm, porownaj_metody, porownaj_na_zbiorach
+from src.wykresy import wykres_bledu, wykres_miejsc
 from src.zadania import ZADANIA
 from src.zadania.iris import Iris
 from src.zadania.ksiezyce import Ksiezyce
+from src.zadania.parzystosc import Parzystosc
 from src.zadania.xor import Xor
+from src.zbiorcze import uruchom_zbiorcze
 
 
 def generator(ziarno=0):
@@ -98,10 +104,42 @@ def test_trafnosc_liczy_poprawne_odpowiedzi():
 
 def test_ksiezyce_maja_osobne_dane_testowe():
     zadanie = Ksiezyce()
-    wspolne = (zadanie.x[:, None] == zadanie.x_test[None]).all(dim=2)
-    assert not wspolne.any()
+    czesci = [zadanie.x, zadanie.x_wal, zadanie.x_test]
+    assert [len(x) for x in czesci] == [200, 200, 1000]
+    for a, b in itertools.combinations(czesci, 2):
+        assert not (a[:, None] == b[None]).all(dim=2).any()
     assert torch.equal(zadanie.x, Ksiezyce().x)
     assert not torch.equal(zadanie.x, Ksiezyce(1).x)
+
+
+def test_parzystosc_to_wszystkie_uklady_i_poprawne_odpowiedzi():
+    zadanie = Parzystosc()
+    assert len(zadanie.x.unique(dim=0)) == 32
+    assert zadanie.x.shape == (32, Parzystosc.WEJSCIA)
+    for x, y in zip(zadanie.x.tolist(), zadanie.y[:, 0].tolist()):
+        assert y == (x.count(1.0) % 2 == 1)
+
+
+def test_sgd_robi_krok_dokladnie_wedlug_gradientu():
+    siec, zadanie = Siec([2, 4, 1]), Xor()
+    (_, _, przed), (_, _, po) = itertools.islice(
+        METODY["sgd"](siec, zadanie, 10, generator(), krok_uczenia=0.5), 2
+    )
+    wagi = przed.clone().requires_grad_()
+    zadanie.blad(siec.policz(wagi, zadanie.x))[0].backward()
+    assert torch.allclose(po, przed - 0.5 * wagi.grad)
+
+
+def test_rozbiegajaca_sie_nauka_nie_psuje_wyboru_sieci():
+    """Przy zbyt dużym kroku błąd ucieka, ale zostaje sieć z najlepszego egzaminu."""
+    config = {
+        "zadanie": "iris", "siec": [4, 8, 3], "budzet": 300, "powtorzenia": 1,
+        "zapis_co": 1, "metody": {"sgd": {"krok_uczenia": 1e38}},
+    }
+    wyniki, _, wagi = uruchom(config)
+    assert not np.isfinite(wyniki["blad_wal"]).all()
+    egzamin = Iris(0).blad_walidacji(Siec([4, 8, 3]), wagi["sgd", 0])
+    assert egzamin == wyniki["blad_wal"].min()
 
 
 def test_iris_jest_dzielony_rowno_i_bez_powtorzen():
@@ -141,7 +179,7 @@ def test_strojenie_wybiera_najmniejszy_blad_walidacji():
             },
         },
     }
-    wyniki, strojenie, podsumowanie = uruchom_skalowalnosc(config)
+    wyniki, strojenie, podsumowanie, _ = uruchom_skalowalnosc(config)
     # Ustawienia bliskie zera prawie nie uczą, więc nie mogą wygrać.
     assert set(strojenie[strojenie["wybrane"]]["wartosc"]) == {0.01, 0.3}
     assert strojenie["wybrane"].sum() == 4
@@ -161,8 +199,8 @@ def test_strojone_porownanie_zwraca_wagi_zgodne_z_wynikami():
             },
         },
     }
-    wyniki, _, podsumowanie, metody, wagi = uruchom_strojone(config)
-    assert metody == {"adam": {"krok_uczenia": 0.01}, "es": {"krok_uczenia": 0.1}}
+    wyniki, strojenie, podsumowanie, wagi = uruchom_strojone(config)
+    assert wybrane_ustawienia(strojenie) == {"adam": {"krok_uczenia": 0.01}, "es": {"krok_uczenia": 0.1}}
     assert podsumowanie["wagi"].tolist() == [83, 83]
     assert len(wagi) == 4
     for (metoda, ziarno), w in wagi.items():
@@ -171,16 +209,56 @@ def test_strojone_porownanie_zwraca_wagi_zgodne_z_wynikami():
         assert Iris(ziarno).trafnosc(Siec([4, 6, 5, 3]), w)[1] == wybrany["trafnosc"]
 
 
+@pytest.mark.parametrize(
+    "licz, siec",
+    [(uruchom_strojone, {"siec": [4, 3, 3]}), (uruchom_skalowalnosc, {"ukryte": [2, 3]})],
+)
+def test_doliczanie_daje_to_samo_co_liczenie_od_nowa(licz, siec, tmp_path):
+    siatki = {
+        "adam": {"krok_uczenia": [0.01, 0.1]}, "sgd": {"krok_uczenia": [0.1, 1.0]},
+        "ga": {"sila_mutacji": [0.1, 0.3]},
+    }
+    config = {
+        "zadanie": "iris", "budzet": 200, "zapis_co": 50, "powtorzenia": 2, "prog": 0.9,
+        "probka_czasu": 50, "strojenie": {"ziarna": [100], "metody": siatki},
+    } | siec
+    wzor = licz(config)
+    # Udajemy, że SGD jeszcze nie było policzone.
+    stary = config | {
+        "strojenie": {"ziarna": [100], "metody": {m: siatki[m] for m in ("adam", "ga")}}
+    }
+    tabele = [t[t["metoda"] != "sgd"] for t in wzor[:3]]
+    for tabela, nazwa in zip(tabele, ("przebieg", "strojenie", "podsumowanie")):
+        tabela.to_csv(tmp_path / f"{nazwa}.csv", index=False)
+    torch.save({k: w for k, w in wzor[3].items() if k[0] != "sgd"}, tmp_path / "wagi.pt")
+    (tmp_path / "opis.json").write_text(opis_uruchomienia(stary), encoding="utf-8")
+
+    policzone = []
+
+    def licz_i_zapamietaj(mniejszy):
+        policzone.extend(mniejszy["strojenie"]["metody"])
+        return licz(mniejszy)
+
+    wynik = uruchom_brakujace(licz_i_zapamietaj, config, tmp_path, tmp_path)
+    assert policzone == ["sgd"]
+    for a, b in zip(wynik[:3], wzor[:3]):
+        pd.testing.assert_frame_equal(
+            a.drop(columns="czas_s", errors="ignore"),
+            b.drop(columns="czas_s", errors="ignore").reset_index(drop=True),
+        )
+    assert wynik[3].keys() == wzor[3].keys()
+    assert all(torch.equal(wynik[3][k], wzor[3][k]) for k in wzor[3])
+    with pytest.raises(ValueError):  # inny budżet: stare wyniki do niczego się nie nadają
+        uruchom_brakujace(licz, config | {"budzet": 300}, tmp_path, tmp_path)
+
+
 def test_strategia_ewolucyjna_idzie_w_strone_mniejszego_bledu():
     """Na zwykłej misce (suma kwadratów) musi dojść blisko dna, które jest w punkcie 1."""
     class Miska:
-        x = None
-
-        def blad(self, wyjscia):
-            return ((wyjscia - 1) ** 2).sum(dim=1)
+        def ocen(self, siec, wagi):  # błąd zależy wprost od wag
+            return ((wagi - 1) ** 2).sum(dim=1)
 
     siec = Siec([2, 4, 1])
-    siec.policz = lambda wagi, x: wagi  # błąd zależy wprost od wag
     *_, (ewaluacje, blad, wagi) = METODY["es"](siec, Miska(), 20_000, generator())
     assert ewaluacje == 20_000
     assert blad < 0.05
@@ -244,6 +322,61 @@ def test_statystyka_odroznia_przewage_od_przypadku(przewaga, istotna):
     assert (test["p_z_poprawka"] < 0.05) == istotna
 
 
+def test_poprawka_holma():
+    # Dla p = 0,01; 0,04; 0,03: 0,01*3 = 0,03; 0,03*2 = 0,06; potem nie mniej niż 0,06.
+    poprawione = _holm(pd.Series([0.01, 0.04, 0.03])).sort_index()
+    assert poprawione.tolist() == pytest.approx([0.03, 0.06, 0.06])
+
+
+def test_friedman_i_nemenyi_zgadzaja_sie_z_literatura():
+    # Demšar (2006), tabela 6: 4 metody na 14 zbiorach, różnica krytyczna 1,25.
+    trafnosci = pd.DataFrame([[0.9, 0.8, 0.7, 0.7]] * 14, columns=list("abcd"))
+    miejsca, p, krytyczna = porownaj_na_zbiorach(trafnosci)
+    assert miejsca.mean().tolist() == [1, 2, 3.5, 3.5]
+    assert p < 0.001
+    assert krytyczna == pytest.approx(1.25, abs=0.005)
+
+
+def test_zbiorczy_wynik_bierze_srednie_z_gotowych_porownan(tmp_path):
+    metody = ["adam", "sgd", "ga"]
+    zwykle = pd.DataFrame({"metoda": metody, "trafnosc_srednia": [0.9, 0.8, 0.7]})
+    wielkosci = pd.concat([
+        zwykle.assign(ukryte=8), zwykle.assign(ukryte=32, trafnosc_srednia=[0.5, 0.6, 0.5]),
+    ])
+    for nazwa, tabela in (("zwykle", zwykle), ("wielkosci", wielkosci)):
+        (tmp_path / nazwa).mkdir()
+        tabela.to_csv(tmp_path / nazwa / "podsumowanie.csv", index=False)
+    zbiory = [
+        {"nazwa": "A", "porownanie": "zwykle"},
+        {"nazwa": "B", "porownanie": "wielkosci", "ukryte": 32},
+    ]
+    tabela, pary = uruchom_zbiorcze({"metody": metody, "zbiory": zbiory}, tmp_path)
+    miejsca = tabela.set_index(["zbior", "metoda"])["miejsce"]
+    assert miejsca["A"].tolist() == [1, 2, 3]
+    assert miejsca["B"].tolist() == [2.5, 1, 2.5]
+    assert pary[["metoda_a", "metoda_b"]].values.tolist() == [
+        ["adam", "sgd"], ["adam", "ga"], ["sgd", "ga"],
+    ]
+    assert not pary["istotna"].any()  # dwa zbiory to za mało na jakikolwiek wniosek
+    wykres_miejsc(tabela, pary["roznica_krytyczna"][0], "test", tmp_path / "miejsca.png")
+    assert (tmp_path / "miejsca.png").exists()
+    with pytest.raises(ValueError):
+        uruchom_zbiorcze({"metody": [*metody, "es"], "zbiory": zbiory}, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "metoda, ustawienia, prog",
+    [
+        ("adam", {"krok_uczenia": 0.01}, 1), ("sgd", {"krok_uczenia": 1.0}, 1),
+        ("es", {"krok_uczenia": 0.3}, 1), ("ga", {"sila_mutacji": 0.1}, 0.8),
+    ],
+)
+def test_metody_radza_sobie_z_parzystoscia(metoda, ustawienia, prog):
+    siec, zadanie = Siec([5, 10, 1]), Parzystosc()
+    *_, (_, _, wagi) = METODY[metoda](siec, zadanie, 10_000, generator(100), **ustawienia)
+    assert zadanie.trafnosc(siec, wagi)[1] >= prog
+
+
 def test_nowe_punkty_nie_powtarzaja_danych():
     zadanie = Ksiezyce()
     x, y = zadanie.nowe_punkty(100, 0)
@@ -253,7 +386,7 @@ def test_nowe_punkty_nie_powtarzaja_danych():
     assert Xor().nowe_punkty(100, 0) is None
 
 
-@pytest.mark.parametrize("metoda", METODY)
+@pytest.mark.parametrize("metoda", WSPOLNA_SIEC)
 @pytest.mark.parametrize(
     "nazwa, warstwy, prog",
     [
@@ -274,7 +407,7 @@ def test_metoda_rozwiazuje_zadanie_w_budzecie(metoda, nazwa, warstwy, prog):
     assert zadanie.trafnosc(siec, wagi)[1] >= prog
 
 
-@pytest.mark.parametrize("metoda", METODY)
+@pytest.mark.parametrize("metoda", WSPOLNA_SIEC)
 def test_to_samo_ziarno_daje_ten_sam_wynik(metoda):
     def ucz():
         przebieg = METODY[metoda](Siec([2, 4, 1]), Xor(), 500, generator(7))

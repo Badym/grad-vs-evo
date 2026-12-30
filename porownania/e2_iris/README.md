@@ -11,11 +11,13 @@ Czy na małej sieci i prawdziwych danych ewolucja dorównuje gradientowi (hipote
 | Dane | 150 kwiatków, 4 wymiary, 3 gatunki po 50 sztuk |
 | Podział | 90 do nauki, 30 do walidacji, 30 do testu, w każdej części po równo gatunków |
 | Sieć | 4 wejścia, 8 neuronów ukrytych (tanh), 3 wyjścia = 67 wag |
-| Metody | Adam; algorytm genetyczny (populacja 50, elita 2, turniej 3) |
+| Gradient | Adam; SGD |
+| Ewolucja | algorytm genetyczny (populacja 50, elita 2, turniej 3); strategia ewolucyjna (50 kopii, szum 0,05) |
+| Strojenie | po 5 wartości na metodę, 3 osobne ziarna, wybór według walidacji |
 | Budżet | 5000 ewaluacji na metodę |
-| Powtórzenia | 30, każde z innym podziałem kwiatków; w danym powtórzeniu obie metody dostają ten sam podział |
+| Powtórzenia | 30, każde z innym podziałem kwiatków; w danym powtórzeniu wszystkie metody dostają ten sam podział |
 
-Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu idzie sieć z najlepszego próbnego egzaminu, czyli z najmniejszym błędem. Zadanie jest rozwiązane, gdy trafność na teście osiąga 90%. Pełne ustawienia: [config.yaml](config.yaml).
+Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu idzie sieć z najmniejszym błędem na tym egzaminie. Pełne ustawienia: [config.yaml](config.yaml), przebieg strojenia: [strojenie.csv](strojenie.csv).
 
 ## Wynik
 
@@ -27,30 +29,28 @@ Co 50 ewaluacji sieć zdaje próbny egzamin na danych walidacyjnych. Do testu id
 
 ![Błąd na danych uczących](blad.png)
 
-| | Gradient (Adam) | Ewolucja (GA) |
-|---|---|---|
-| Trafność na teście (średnia) | 94,7% | 94,2% |
-| Trafność na teście (najgorsze powtórzenie) | 86,7% | 83,3% |
-| Powtórzenia z trafnością co najmniej 90% | 29/30 | 27/30 |
-| Ewaluacje do 90% (mediana) | do 50 | 450 |
-| Najlepszy próbny egzamin (mediana ewaluacji) | 350 | 3100 |
-| Trafność bez walidacji, na końcu budżetu (średnia) | 94,0% | 94,4% |
-| Czas całego budżetu (mediana) | ok. 1,5 s | ok. 0,04 s |
+| | Gradient (Adam) | Gradient (SGD) | Ewolucja (GA) | Strategia ewolucyjna |
+|---|---|---|---|---|
+| Trafność na teście (średnia) | 94,3% | 94,8% | 94,9% | 94,4% |
+| Trafność na teście (najgorsze powtórzenie) | 86,7% | 86,7% | 86,7% | 86,7% |
+| Trafność bez walidacji, na końcu budżetu (średnia) | 93,6% | 95,2% | 94,9% | 93,9% |
+| Ewaluacje do 90% (mediana) | do 50 | do 50 | 825 | 375 |
+| Najlepszy próbny egzamin (mediana ewaluacji) | 150 | 1850 | 4700 | 1600 |
+| Czas całego budżetu | ok. 1,3 s | ok. 0,9 s | ok. 0,04 s | ok. 0,04 s |
 
-W tych samych podziałach gradient był lepszy 10 razy, ewolucja 6 razy, a 14 razy był remis.
+Testy statystyczne: [statystyka.csv](statystyka.csv).
 
 ## Wniosek
 
-- W trafności jest praktycznie remis. Różnica (0,4 punktu procentowego) jest dużo mniejsza niż jedna pomyłka na teście (3,3 punktu). To zgadza się z hipotezą H2.
-- Gradient potrzebuje ok. 9 razy mniej ewaluacji, żeby najlepiej zdać próbny egzamin.
-- Obie metody się przeuczają: błąd na walidacji najpierw spada, a potem rośnie. U gradientu rośnie wcześniej i mocniej.
-- Setosę obie metody rozpoznają prawie zawsze. Mylą versicolor z virginicą, bo te gatunki mają podobne wymiary.
+- **W trafności jest praktycznie remis.** Największa różnica (0,6 punktu procentowego) jest dużo mniejsza niż jedna pomyłka na teście (3,3 punktu), a testy nie wskazują lepszej metody (p co najmniej 0,79). To zgadza się z hipotezą H2.
+- Gradient osiąga 90% już przy pierwszym próbnym egzaminie. Ewolucja potrzebuje kilkuset ewaluacji.
+- Adam i strategia ewolucyjna wyraźnie się przeuczają: błąd na walidacji najpierw spada, a potem rośnie.
+- Setosę wszystkie metody rozpoznają prawie zawsze. Mylą versicolor z virginicą, bo te gatunki mają podobne wymiary.
 
 ## Na co uważać
 
 - Test ma tylko 30 kwiatków, a wszystkie powtórzenia korzystają z tych samych 150, więc nie są w pełni niezależne.
-- Testy statystyczne nie wykazują różnicy (Wilcoxon p = 0,40; test t z poprawką na wspólne dane p = 0,80). Szczegóły: [statystyka.csv](statystyka.csv).
-- Ustawienia metod nie były strojone.
+- Brak wykrytej różnicy nie dowodzi, że metody są równe. Pokazuje, że różnica jest tu za mała, żeby ją zobaczyć.
 - Iris jest łatwy: na tych samych podziałach regresja logistyczna, czyli model bez warstwy ukrytej, ma średnio 94,6%. To zadanie nie pokaże więc granic żadnej z metod.
 
 ## Jak powtórzyć
