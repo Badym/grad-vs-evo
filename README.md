@@ -37,6 +37,7 @@ Każde porównanie ma własny folder w `porownania/` z ustawieniami, wykresem i 
 
 ## Dokumentacja
 
+- [Jak to działa](docs/JAK_TO_DZIALA.md) – każda metoda, trening i wyniki prostym językiem, ze ściągą i pytaniami na obronę
 - [Struktura projektu](docs/STRUKTURA.md) – foldery, interfejs, kolejność budowy
 - [Plan pracy](docs/PLAN_PRACY.md) – zakres, harmonogram, zasady porównania, literatura
 

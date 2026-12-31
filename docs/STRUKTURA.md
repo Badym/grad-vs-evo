@@ -90,7 +90,7 @@ grad-vs-evo/
 ├── results/              surowe wyniki CSV (poza repozytorium)
 ├── data/                 pobrane rysunki Quick, Draw! (poza repozytorium)
 ├── checkpoints/          sieci nauczone w interfejsie (poza repozytorium)
-└── docs/                 plan i notatki do pracy
+└── docs/                 plan pracy, opis projektu i dokument do nauki (JAK_TO_DZIALA.md)
 ```
 
 ## Opis porównania
