@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import torch
+import yaml
 from streamlit.testing.v1 import AppTest
 
 from src import hodowla, obrazy, podglad_jazdy, podglad_labiryntu, zapis
@@ -42,6 +43,15 @@ def test_strona_pokazuje_wszystkie_porownania(strona):
     foldery = {p.parent.name for p in GLOWNY.glob("porownania/*/podsumowanie.csv")}
     wybor = strona.selectbox[0]
     assert len(wybor.options) == len(foldery)
+    # Po kolei, z E10 po E9, a nie zaraz po E1.
+    numery = {}
+    for folder in foldery:
+        config = yaml.safe_load((GLOWNY / "porownania" / folder / "config.yaml").read_text("utf-8"))
+        numer = folder.split("_")[0][1:]
+        numery[config["tytul"].split(":")[0]] = int(numer) if numer.isdigit() else 99
+    assert len(numery) == len(foldery)  # każde porównanie ma inną nazwę
+    kolejnosc = [numery[nazwa] for nazwa in wybor.options]
+    assert kolejnosc == sorted(kolejnosc)
     for folder in foldery:
         wybor.select(folder).run()
         assert not strona.exception

@@ -21,6 +21,7 @@ from src.strona_autko import pokaz_autko
 from src.strona_hodowla import pokaz_hodowle
 from src.strona_labirynt import pokaz_labirynt
 from src.strona_obraz import pokaz_obraz
+from src.strona_robot import pokaz_robota
 from src.ucieczka import LABIRYNTY
 from src.wykresy import (
     GRUPY,
@@ -41,6 +42,7 @@ WYKRESY = [
     ("malowanie.png", "Krok po kroku"),
     ("twarz.png", "Twarz"),
     ("trasy.png", "Trasy"),
+    ("chod.png", "Chód"),
     ("wyniki.png", "Wyniki"),
     ("miejsca.png", "Miejsca metod"),
     ("skalowalnosc.png", "Wielkość sieci"),
@@ -84,8 +86,13 @@ def wczytaj_porownania():
             "wyniki": pd.read_csv(plik),
             "opis": wczytaj_opis(folder / "README.md"),
         }
-    # Kolejność jak w pracy: najpierw XOR, potem reszta.
-    return dict(sorted(gotowe.items(), key=lambda p: (p[0][:2], p[0] != "e1_xor", p[0])))
+    return {nazwa: gotowe[nazwa] for nazwa in sorted(gotowe, key=miejsce_na_liscie)}
+
+
+def miejsce_na_liscie(folder):
+    """Kolejność jak w pracy: E1 zaczyna się od XOR, E10 jest po E9, a zbiorczy wynik na końcu."""
+    numer = re.match(r"e(\d+)_", folder)
+    return int(numer[1]) if numer else math.inf, folder != "e1_xor", folder
 
 
 def wczytaj_opis(plik):
@@ -148,6 +155,8 @@ def pokaz_przeglad(porownania):
         "Ewaluacja to jedno przejście jednej sieci w przód przez dane uczące. "
         "W Autku trafność to średnia przejechana część okrążenia na nowych torach. "
         "W Labiryncie to przebyta część drogi do mety. "
+        "U Chodzącego robota to przebyta część trasy, a zamiast ewaluacji liczą się pojedyncze "
+        "kroki symulatora. "
         "W Obrazie i Szczegółach to podobieństwo na punktach, których sieć nie widziała. "
         "W każdym porównaniu ustawienia metod są strojone, każda metoda dostaje tyle samo prób."
     )
@@ -742,9 +751,9 @@ def main():
     st.caption("Porównanie dwóch sposobów uczenia sieci neuronowych")
 
     porownania = wczytaj_porownania()
-    przeglad, wyniki, na_zywo, autko, labirynt, obraz, hodowla, wyjasnienie = st.tabs(
+    przeglad, wyniki, na_zywo, autko, labirynt, robot, obraz, hodowla, wyjasnienie = st.tabs(
         [
-            "Przegląd", "Wyniki", "Na żywo", "Autko", "Labirynt", "Obraz", "Hodowla",
+            "Przegląd", "Wyniki", "Na żywo", "Autko", "Labirynt", "Robot", "Obraz", "Hodowla",
             "Jak to działa",
         ]
     )
@@ -762,6 +771,8 @@ def main():
         )
     with labirynt:
         pokaz_labirynt()
+    with robot:
+        pokaz_robota()
     with obraz:
         pokaz_obraz(
             lambda tabela, budzet: wykres_na_zywo(

@@ -10,19 +10,29 @@ import yaml
 from src.doliczanie import uruchom_brakujace
 from src.eksperyment import opis_uruchomienia, uruchom
 from src.jazda import uruchom_jazde
+from src.nauka_chodzenia import (
+    Przerwane,
+    podsumuj,
+    policz,
+    tabela_egzaminow,
+    tabela_przebiegu,
+)
 from src.obrazy import porownaj_twarze, uruchom_obrazy
 from src.obrazy import przygotuj_strone as przygotuj_obrazy
 from src.podglad_jazdy import przygotuj_strone
 from src.podglad_labiryntu import przygotuj_strone as przygotuj_labirynty
+from src.podglad_robota import ksztalty, nagraj, teren
+from src.podglad_robota import przygotuj_strone as przygotuj_roboty
 from src.porownanie_neat import uruchom_neat, wczytaj_ustawienia
 from src.rdzenie import uruchom_rdzenie
 from src.skalowalnosc import uruchom_skalowalnosc, uruchom_strojone, wybrane_ustawienia
-from src.statystyka import porownaj_metody
+from src.statystyka import porownaj_metody, porownaj_osobne_nauki
 from src.ucieczka import LABIRYNTY, uruchom_labirynty
 from src.wykresy import (
     OBRAZY,
     mapa_podzialu,
     wykres_bledu,
+    wykres_chodu,
     wykres_czasu,
     wykres_dochodzenia,
     wykres_dojsc,
@@ -33,6 +43,7 @@ from src.wykresy import (
     wykres_labiryntow,
     wykres_malowania,
     wykres_miejsc,
+    wykres_nauki_robota,
     wykres_obrazkow,
     wykres_obrazow,
     wykres_pomylek,
@@ -47,6 +58,7 @@ from src.wykresy import (
     wykres_walidacji,
 )
 from src.zadania import NAZWY_ZADAN, ZADANIA
+from src.zadania.chodzenie import EGZAMIN
 from src.zapis import zapisz_z_porownania
 from src.zbiorcze import uruchom_zbiorcze
 
@@ -257,6 +269,47 @@ def porownanie_rdzeni(config, folder, surowe):
     wykres_przyspieszenia(tabela, config["tytul"], folder / "przyspieszenie.png")
 
 
+def porownanie_chodzenia(config, folder, surowe):
+    """Trwa wiele godzin. Po przerwaniu ta sama komenda liczy dalej."""
+    try:
+        strojenie, nauki = policz(config, surowe / "nauki")
+    except Przerwane:
+        raise SystemExit("Przerwane i zapisane. Ta sama komenda policzy resztę.") from None
+    przebieg, egzaminy = tabela_przebiegu(nauki), tabela_egzaminow(nauki)
+    tabela = podsumuj(przebieg, egzaminy, config["prog"])
+    przebieg.to_csv(surowe / "przebieg.csv", index=False)
+    egzaminy.to_csv(folder / "powtorzenia.csv", index=False)
+    tabela.to_csv(folder / "podsumowanie.csv", index=False)
+    testy = pd.concat([porownaj_osobne_nauki(egzaminy, m) for m in ("trafnosc", "do_konca")])
+    testy.to_csv(folder / "statystyka.csv", index=False)
+    if strojenie is not None:
+        strojenie.to_csv(folder / "strojenie.csv", index=False)
+        print(strojenie.to_string(index=False))
+    for t in (egzaminy, tabela, testy):
+        print(t.to_string(index=False))
+
+    tytul = config["tytul"]
+    miary = {
+        "trafnosc": "Jaką część trasy przechodzi (średnio)",
+        "do_konca": "Na ilu trasach dochodzi do końca",
+    }
+    dane = pd.concat([
+        egzaminy.assign(miara=miara, trafnosc=egzaminy[miara]) for miara in miary
+    ])
+    os_y = "Wynik na 50 nowych trasach"
+    wykres_powtorzen(dane, "miara", miary, os_y, tytul, folder / "wyniki.png")
+    wykres_nauki_robota(przebieg, tytul, folder / "krzywe.png")
+    najlepsze = {}  # po jednym powtórzeniu każdej metody: to, które poszło najlepiej
+    for nauka, zapis in nauki:
+        ile = zapis["egzamin"]["punkty"].mean().item()
+        if ile > najlepsze.get(nauka["metoda"], (-float("inf"),))[0]:
+            najlepsze[nauka["metoda"]] = ile, zapis["wagi"][zapis["najlepszy"]]
+    spacery = {m: nagraj(config["siec"], wagi, EGZAMIN[0]) for m, (_, wagi) in najlepsze.items()}
+    wykres_chodu(spacery, teren(EGZAMIN[0]), ksztalty(), folder / "chod.png")
+    if config.get("na_stronie", True):
+        przygotuj_roboty(nauki)
+
+
 def zbiorczy_wynik(config, folder, surowe):
     tabela, testy = uruchom_zbiorcze(config, folder.parent)
     tabela.to_csv(folder / "podsumowanie.csv", index=False)
@@ -275,6 +328,7 @@ RODZAJE = {
     "obrazy": porownanie_obrazow,
     "neat": porownanie_neat,
     "rdzenie": porownanie_rdzeni,
+    "chodzenie": porownanie_chodzenia,
     "zbiorcze": zbiorczy_wynik,
 }
 DO_DOLICZANIA = ("jedna_siec", "skalowalnosc")

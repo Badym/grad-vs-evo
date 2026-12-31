@@ -6,8 +6,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap, to_rgb  # noqa: E402
+from matplotlib.patches import Polygon, Rectangle  # noqa: E402
 from matplotlib.ticker import (  # noqa: E402
     FuncFormatter,
     LogFormatterMathtext,
@@ -29,6 +29,7 @@ STYL = {
     "sgd": ("Gradient (SGD)", "#00a08a"),
     "adam_zastepczy": ("Gradient zastępczy (Adam)", "#a8328f"),
     "reinforce": ("Gradient (REINFORCE)", "#257de0"),
+    "ppo": ("Gradient (PPO)", "#257de0"),
     "reinforce_nowosc": ("Gradient za nowość", "#00a08a"),
     "ga": ("Ewolucja (algorytm genetyczny)", "#f47230"),
     "ga_nowosc": ("Ewolucja za nowość", "#7a3fb0"),
@@ -989,6 +990,90 @@ def _zapisz_obrazy(rys, tytul, sciezka, miara="podobieństwo"):
     rys.suptitle(
         f"{tytul} (pod obrazem: {MIARY[miara][0]})",
         x=0.01, ha="left", fontsize=11.5, fontweight="bold", color=TEKST,
+    )
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+# --- Chodzący robot ---
+
+
+def wykres_nauki_robota(przebieg, tytul, sciezka):
+    """Próbny egzamin w trakcie nauki. Każda metoda ma swoje pole, bo linie mocno skaczą."""
+    metody = list(przebieg["metoda"].unique())
+    rys, pola = plt.subplots(
+        1, len(metody), figsize=(11, 4.2), dpi=160, layout="constrained",
+        sharex=True, sharey=True, squeeze=False,
+    )
+    for pole, metoda in zip(pola[0], metody):
+        nazwa, kolor = STYL[metoda]
+        swoje = przebieg[przebieg["metoda"] == metoda]
+        for _, dane in swoje.groupby("ziarno"):
+            pole.plot(
+                dane["ewaluacje"] / 1e6, dane["droga"], linewidth=1, color=_rozjasnij(kolor, 0.45)
+            )
+        srodek = swoje.groupby("ewaluacje")["droga"].median()
+        pole.plot(srodek.index / 1e6, srodek, linewidth=2.6, color=kolor)
+        pole.set_title(nazwa, loc="left", fontsize=11, color=TEKST)
+        pole.set_xlim(left=0)
+        pole.set_ylim(0, 1.03)
+        pole.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+        _wyczysc_osie(pole)
+    pola[0][0].set_ylabel("Przebyta część trasy (próbny egzamin)", color=TEKST_CICHY)
+    rys.supxlabel("Miliony kroków symulatora", fontsize=10, color=TEKST_CICHY)
+    rys.suptitle(
+        f"{tytul}\n", x=0.01, ha="left", fontsize=13, fontweight="bold", color=TEKST,
+    )
+    rys.text(
+        0.012, 0.9, "Cienka linia: jedno powtórzenie, gruba: środkowy wynik (mediana)",
+        fontsize=9.5, color=TEKST_CICHY,
+    )
+    rys.savefig(sciezka)
+    plt.close(rys)
+
+
+def _rozjasnij(kolor, ile):
+    """Miesza kolor z bielą. Bez przezroczystości, żeby sylwetki nie zlewały się ze sobą."""
+    return tuple(c + ile * (1 - c) for c in to_rgb(kolor))
+
+
+def wykres_chodu(spacery, ziemia, ksztalty, sciezka, co_ile=10, szerokosc=26):
+    """Sylwetki robota co kilka klatek, żeby było widać, jak stawia nogi.
+
+    spacery: {metoda: nagrany spacer}, ziemia: [(x, y), ...]
+    """
+    rys, pola = plt.subplots(
+        len(spacery), 1, figsize=(11, 2.1 * len(spacery) + 0.4), dpi=160,
+        layout="constrained", squeeze=False,
+    )
+    x_ziemi, y_ziemi = np.array(ziemia).T
+    for pole, (metoda, spacer) in zip(pola[:, 0], spacery.items()):
+        nazwa, kolor = STYL[metoda]
+        klatki = np.array(spacer["klatki"]).reshape(len(spacer["klatki"]), 5, 3)
+        od = klatki[0, 4, 0] - 2
+        widoczne = klatki[klatki[:, 4, 0] < od + szerokosc][::co_ile]
+        for nr, klatka in enumerate(widoczne):
+            for czesc in (0, 1, 4, 2, 3):  # dalsza noga, tułów, bliższa noga
+                x, y, kat = klatka[czesc]
+                obrot = np.array([[np.cos(kat), np.sin(kat)], [-np.sin(kat), np.cos(kat)]])
+                rogi = np.array(ksztalty[czesc]) @ obrot + (x, y)
+                pole.add_patch(Polygon(
+                    rogi, facecolor=_rozjasnij(kolor, 0.55 if czesc < 2 else 0), zorder=2 + nr,
+                    edgecolor="white", linewidth=0.8,
+                ))
+        pole.fill_between(x_ziemi, y_ziemi, 0, color="#dfe8db", zorder=1)
+        pole.set_xlim(od, od + szerokosc)
+        pole.set_ylim(2.4, 6.6)
+        pole.set_aspect("equal")
+        pole.set(xticks=[], yticks=[])
+        pole.spines[:].set_visible(False)
+        pole.set_title(
+            f"{nazwa}: na tej trasie przeszedł {spacer['droga']:.0%}", loc="left", fontsize=11,
+            color=TEKST,
+        )
+    rys.suptitle(
+        "Jak chodzi najlepsza sieć (początek trasy, sylwetka co 0,6 s)",
+        x=0.01, ha="left", fontsize=13, fontweight="bold", color=TEKST,
     )
     rys.savefig(sciezka)
     plt.close(rys)

@@ -1,0 +1,17 @@
+tytul: "Chodzący robot, dogrywka: drugie ustawienie każdej metody"
+rodzaj: chodzenie
+siec: [24, 64, 64, 4]             # wszystko poza ustawieniami jest takie samo jak w e10_chodzenie
+budzet: 20_000_000
+powtorzenia: 5
+prog: 0.9
+rdzenie: 4
+bez_postojow: true
+na_stronie: false                 # zakładka Robot pokazuje sieci z e10_chodzenie
+
+zawody:
+  egzamin_co: 500_000
+
+ustawienia:                       # drugie miejsca ze strojenia w e10_chodzenie
+  ppo: {krok_uczenia: 0.001}
+  es: {krok_uczenia: 0.03}
+  ga: {sila_mutacji: 0.03}

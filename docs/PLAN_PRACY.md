@@ -101,6 +101,7 @@ Po rozmowie z promotorem przesunąć daty pod prawdziwy termin. Zostawić **2–
 | E7 | liczenie na wielu rdzeniach (prototyp gotowy) | o ile szybciej liczy ewolucja przy zrównolegleniu |
 | E8 | malowanie obrazu z pamięci (prototyp gotowy) | czy ewolucja umie dopracować szczegóły, gdy odpowiedzi jest bardzo dużo |
 | E9 | labirynt ze ślepym zaułkiem przy mecie (prototyp gotowy) | co, gdy punkty prowadzą w pułapkę; czy pomaga nagroda za nowość |
+| E10 | dwunożny robot uczy się chodzić (prototyp gotowy) | ewolucja kontra mocna wersja gradientu (PPO) na długim i trudnym zadaniu |
 
 **Zasada:** najpierw porządnie E1–E5, dopiero potem rozszerzenia.
 
@@ -168,6 +169,7 @@ Bibliografia, załączniki.
 - Rumelhart, Hinton, Williams (1986) – propagacja wsteczna
 - Montana, Davis (1989) – jedno z pierwszych porównań GA z propagacją wsteczną
 - Williams (1992) – REINFORCE, gradient bez klucza odpowiedzi
+- Schulman i in. (2017) – PPO, mocniejsza wersja gradientu bez klucza odpowiedzi
 - Yao (1999), *Evolving Artificial Neural Networks* – przegląd neuroewolucji
 - Hansen, Ostermeier (2001) – CMA-ES
 - Woolley, Stanley (2011) – dlaczego ewolucji trudno odtworzyć zadany obraz

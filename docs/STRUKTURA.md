@@ -49,6 +49,8 @@ grad-vs-evo/
 │   ├── e8_obraz/         także namalowane obrazy
 │   ├── e8_szczegoly/     to samo dla coraz drobniejszego wzoru
 │   ├── e9_labirynt/      także miejsca, w których kończyły roboty
+│   ├── e10_chodzenie/    także sylwetki idącego robota
+│   ├── e10_dogrywka/     to samo z drugim ustawieniem każdej metody
 │   └── zbiorczy_wynik/   wszystkie metody na sześciu zbiorach naraz
 │
 ├── src/
@@ -69,6 +71,11 @@ grad-vs-evo/
 │   ├── ucieczka.py       porównanie z labiryntem: z pułapką i bez niej
 │   ├── podglad_labiryntu.py  zapis nauki robotów dla interfejsu
 │   ├── strona_labirynt.py  zakładka „Labirynt” w interfejsie
+│   ├── nauka_chodzenia.py  porównanie z chodzącym robotem: nocna nauka z zapisem i wznawianiem
+│   ├── komputer.py       blokada uśpienia i niski priorytet na czas długiego liczenia
+│   ├── podglad_robota.py nagrania spacerów dla interfejsu
+│   ├── strona_robot.py   zakładka „Robot” w interfejsie
+│   ├── animacja_robota.py  chodzący robot na stronie
 │   ├── animacja.py       ruchome autka i roboty na stronie
 │   ├── obrazy.py         porównanie z malowaniem obrazu i zapis nauki dla interfejsu
 │   ├── strona_obraz.py   zakładka „Obraz” w interfejsie
@@ -76,8 +83,8 @@ grad-vs-evo/
 │   ├── strona_hodowla.py zakładka „Hodowla” w interfejsie
 │   ├── rysowanie.py      pole do rysowania cyfry w interfejsie
 │   ├── zapis.py          zapis nauczonych sieci do folderu checkpoints/
-│   ├── zadania/          xor.py, parzystosc.py, ksiezyce.py, iris.py, autko.py, tory.py, labirynt.py, labirynty.py, obraz.py, ...
-│   └── metody/           gradient.py, genetyczny.py, strategia.py, neat.py, reinforce.py, nowosc.py, losowanie.py
+│   ├── zadania/          xor.py, parzystosc.py, ksiezyce.py, iris.py, autko.py, tory.py, labirynt.py, labirynty.py, obraz.py, chodzenie.py, ...
+│   └── metody/           gradient.py, genetyczny.py, strategia.py, neat.py, reinforce.py, ppo.py, nowosc.py, losowanie.py
 │
 ├── tests/                sprawdzenie, czy kod działa
 ├── results/              surowe wyniki CSV (poza repozytorium)
@@ -114,6 +121,8 @@ Każdy folder w `porownania/` ma README w tym samym układzie:
 | `e8_obraz` | malowanie obrazu z pamięci | czy ewolucja umie dopracować szczegóły |
 | `e8_szczegoly` | coraz drobniejsza szachownica i buźka z różną ceną szczegółów | jak drobny wzór umie namalować każda metoda i dlaczego |
 | `e9_labirynt` | robot w labiryncie, z pułapką po drodze do mety i bez niej | co, gdy punkty prowadzą w ślepy zaułek |
+| `e10_chodzenie` | dwunożny robot uczy się chodzić, 20 mln kroków symulatora na naukę | co, gdy zadanie jest długie i trudne, a gradient jest w mocnej wersji (PPO) |
+| `e10_dogrywka` | ten sam robot, drugie ustawienie każdej metody | czy zdecydowała metoda, czy jej ustawienie |
 | `zbiorczy_wynik` | sześć zbiorów z E1–E4 naraz | która metoda jest najlepsza ogólnie, a nie na jednym zbiorze |
 
 E1–E5 są liczone według jednego schematu, opisanego w [planie pracy](PLAN_PRACY.md), w punkcie 5.
@@ -142,6 +151,7 @@ Strona uruchamiana lokalnie w przeglądarce (Streamlit): `uv run streamlit run a
 - **Na żywo** – wybór zadania, metod, wielkości sieci i budżetu, przycisk Start i wykres rysowany w trakcie uczenia. Przy XOR i księżycach także obrazek, jak sieć dzieli płaszczyznę, a przy parzystości wszystkie układy z odpowiedziami. Po uczeniu można sprawdzić sieć na nowych punktach albo na własnym przykładzie, np. podać wymiary kwiatka albo narysować cyfrę. Nauczone sieci zapisują się same i wracają po ponownym otwarciu strony.
 - **Autko** – 50 autek uczy się jeździć po torze, a potem najlepsze z każdej metody ścigają się na torze, którego nie widziały.
 - **Labirynt** – roboty szukają drogi do mety, a kropki pokazują, gdzie kończyły. Widać, które metody utknęły w ślepym zaułku, a które z niego wyszły.
+- **Robot** – dwunożny robot uczy się chodzić trzema metodami. Suwak pokazuje kolejne momenty nauki, od pierwszego upadku.
 - **Obraz** – ta sama sieć maluje rysunek albo zdjęcie, ucząc się trzema metodami. Można wgrać własne zdjęcie; zostaje ono na komputerze.
 - **Hodowla** – algorytm genetyczny bez wzoru na ocenę: użytkownik klika obrazy, które mu się podobają, a sieci, które je malują, zostają rodzicami. To pokaz, a nie porównanie z wynikiem, bo gustu nie da się zmierzyć.
 - **Jak to działa** – proste wyjaśnienie obu metod i słowniczek.
@@ -165,3 +175,4 @@ Interfejs korzysta z tego samego kodu co `run.py`. Wyniki do pracy pochodzą tyl
 - [x] 11. NEAT, napisany od zera
 - [x] 12. Pomiar na wielu rdzeniach
 - [x] 13. Labirynt z pułapką i nagroda za nowość
+- [x] 14. Chodzący robot: nocna nauka z zapisem i wznawianiem

@@ -1,8 +1,10 @@
 """Czy różnica między metodami jest prawdziwa, czy to przypadek?"""
 
+from itertools import combinations
+
 import numpy as np
 import pandas as pd
-from scipy.stats import friedmanchisquare, studentized_range, t, wilcoxon
+from scipy.stats import friedmanchisquare, mannwhitneyu, studentized_range, t, wilcoxon
 
 
 def porownaj_metody(wyniki, ile_nauki, ile_testu, wzgledem=None):
@@ -42,6 +44,26 @@ def porownaj_metody(wyniki, ile_nauki, ile_testu, wzgledem=None):
         return testy
     for kolumna in ("p_wilcoxon", "p_z_poprawka"):
         testy[kolumna] = _holm(testy[kolumna])
+    return testy
+
+
+def porownaj_osobne_nauki(wyniki, kolumna):
+    """Porównuje pary metod, gdy każda nauka jest osobna i nic nie łączy ich w pary.
+
+    Test Manna-Whitneya, p po poprawce Holma. `a_lepsza` to część par nauk, w których
+    metoda a miała więcej (remis liczy się za pół).
+    """
+    grupy = {m: dane[kolumna] for m, dane in wyniki.groupby("metoda", sort=False)}
+    linie = []
+    for a, b in combinations(grupy, 2):
+        test = mannwhitneyu(grupy[a], grupy[b], alternative="two-sided")
+        linie.append({
+            "miara": kolumna, "metoda_a": a, "metoda_b": b,
+            "srednia_roznica": grupy[a].mean() - grupy[b].mean(),
+            "a_lepsza": test.statistic / (len(grupy[a]) * len(grupy[b])), "p": test.pvalue,
+        })
+    testy = pd.DataFrame(linie)
+    testy["p"] = _holm(testy["p"])
     return testy
 
 

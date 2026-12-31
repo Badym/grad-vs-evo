@@ -1,0 +1,23 @@
+tytul: "Chodzący robot: kto nauczy go chodzić?"
+rodzaj: chodzenie
+siec: [24, 64, 64, 4]             # 24 czujniki -> dwie warstwy ukryte -> 4 silniki, razem 6020 wag
+budzet: 20_000_000                # ile kroków symulatora ma każda nauka
+powtorzenia: 5                    # każde od innej losowej sieci i na innych trasach
+prog: 0.9                         # umie chodzić, gdy dochodzi do końca na 90% tras
+rdzenie: 4                        # ile nauk liczyć naraz; każda zajmuje jeden rdzeń procesora
+bez_postojow: true                # w nauce kto stoi 3 sekundy, kończy jak po upadku
+
+zawody:
+  egzamin_co: 500_000             # co ile kroków próbny egzamin na 10 trasach
+
+strojenie:                        # tyle samo prób dla każdej metody
+  budzet: 2_000_000
+  egzamin_co: 500_000
+  ziarna: [100, 101]              # inne niż w zawodach (0-4)
+  metody:
+    ppo:
+      krok_uczenia: [0.0001, 0.0003, 0.001, 0.003]
+    es:
+      krok_uczenia: [0.003, 0.01, 0.03, 0.1]
+    ga:
+      sila_mutacji: [0.003, 0.01, 0.03, 0.1]
